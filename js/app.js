@@ -72,13 +72,13 @@ function render() {
 // ---------- hoje ----------
 const KIND = {
   viagem: ['🎧', 'Dia de treino', 'Uma missão de ouvir, na viagem. Leva os auriculares.'],
-  casa: ['🏠', 'Treino em casa', 'Duas tarefas curtas. Depois, tempo livre.'],
-  opcional: ['🏠', 'Dia sem jogo?', 'Então há treino opcional, igual ao de terça.'],
+  casa: ['🏠', 'Estudo em casa', 'Duas tarefas curtas. Depois, tempo livre.'],
+  opcional: ['🏠', 'Dia sem jogo?', 'Então há estudo opcional, igual ao de terça.'],
   jogo: ['⚽', 'Hoje é dia de jogo', 'Não há estudo. Boa sorte e diverte-te!'],
   descanso: ['💤', 'Estudo em dia', 'Hoje não há missão. Descansa.'],
   folga: ['🎄', 'Hoje é folga', 'Aproveita as férias.'],
   vespera: ['📘', 'Amanhã há teste', 'Só uma revisão leve, e dormir cedo.'],
-  teste: ['🍀', 'Hoje há teste', 'Lê com calma. Treinaste para isto. Boa sorte!'],
+  teste: ['🍀', 'Hoje há teste', 'Lê com calma. Preparaste-te para isto. Boa sorte!'],
 };
 const DAY = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
@@ -113,7 +113,7 @@ function missionCard(i) {
   const resume = state.current && state.current.missionId === i.missionId;
   return h('section', { className: 'card' + (i.done ? ' done' : '') },
     h('p', { className: 'meta' }, `${i.done ? '✅ ' : ''}Inglês · ${i.minutes} min`), h('h2', {}, i.title),
-    i.mode === 'casa' && m && h('p', { className: 'meta' }, `Para treinar mais: Workbook, páginas ${m.book}.`),
+    i.mode === 'casa' && m && h('p', { className: 'meta' }, `Para estudar mais: Workbook, páginas ${m.book}.`),
     !i.done && btn(resume ? 'Continuar' : 'Começar', () => startMission(m)));
 }
 function paperCard(i) {
@@ -287,7 +287,7 @@ const calButtons = (name, make) => [
 
 function parents() {
   const s = state.settings, set = fn => e => { fn(e.target.value); save(); };
-  const kinds = { viagem: 'Treino: ouvir na viagem', casa: 'Estudo em casa', opcional: 'Casa, se não houver jogo', jogo: 'Jogo', descanso: 'Descanso' };
+  const kinds = { viagem: 'Dia de treino: ouvir na viagem', casa: 'Estudo em casa', opcional: 'Casa, se não houver jogo', jogo: 'Jogo', descanso: 'Descanso' };
   const full = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
   const pick = (opts, value, onchange) => h('select', { onchange }, Object.entries(opts).map(([v, t]) => h('option', { value: v, selected: v === value }, t)));
   const subjectNames = Object.fromEntries(['ing', ...order].map(k => [k, subjects[k].name]));
@@ -319,7 +319,7 @@ function parents() {
         h('div', { className: 'row' },
           h('label', {}, 'Dias em casa', h('input', { type: 'time', value: s.times.casa, onchange: set(v => { if (v) s.times.casa = v; }) })),
           h('label', {}, 'Dia opcional', h('input', { type: 'time', value: s.times.opcional, onchange: set(v => { if (v) s.times.opcional = v; }) }))),
-        calButtons('treino.ics', () => L.weeklyIcs(s, today())),
+        calButtons('estudo.ics', () => L.weeklyIcs(s, today())),
         h('p', { className: 'meta' }, 'Se mudarem o dia ou a hora, apaguem primeiro os eventos antigos no calendário.')),
       h('section', { className: 'card' }, h('h2', {}, 'Próxima tarefa em papel'),
         h('label', {}, 'Matéria', taskSubject), h('label', {}, 'Tarefa', task),
@@ -332,7 +332,7 @@ function parents() {
         h('label', {}, 'Nome a mostrar', h('input', { type: 'text', value: s.name, maxLength: 20, onchange: set(v => { s.name = v.trim(); }) })),
         [1, 2, 3, 4, 5, 6, 0].map(i => h('label', {}, full[i], pick(kinds, s.days[i], set(v => { s.days[i] = v; }))))),
       h('section', { className: 'card' }, h('h2', {}, 'Cópia de segurança'),
-        btn('Guardar cópia', () => sendFile('treino-copia.json', JSON.stringify(state), 'application/json'), 'btn alt'),
+        btn('Guardar cópia', () => sendFile('estudo-copia.json', JSON.stringify(state), 'application/json'), 'btn alt'),
         btn('Repor cópia', () => file.click(), 'btn alt'), file,
         h('p', { className: 'meta' }, 'Repor uma cópia substitui o progresso deste telemóvel.'))),
   ];

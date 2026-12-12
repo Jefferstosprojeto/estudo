@@ -1,4 +1,4 @@
-// Regras do treino. Sem acesso ao ecrã, para poder ser testado.
+// Regras do estudo. Sem acesso ao ecrã, para poder ser testado.
 const DAY = 86400000;
 const toMs = d => Date.parse(d + 'T00:00:00Z');
 export const addDays = (d, n) => new Date(toMs(d) + n * DAY).toISOString().slice(0, 10);
@@ -150,10 +150,10 @@ export const isNearMiss = (given, accept) => accept.some(a => {
 // ---------- calendário ----------
 const stamp = (date, time) => date.replace(/-/g, '') + 'T' + time.replace(':', '') + '00';
 const esc = t => t.replace(/([\;,])/g, '\\$1');
-const alarm = trigger => ['BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Treino', 'TRIGGER:' + trigger, 'END:VALARM'];
-const wrap = events => ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Treino//PT', 'CALSCALE:GREGORIAN',
+const alarm = trigger => ['BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Estudo', 'TRIGGER:' + trigger, 'END:VALARM'];
+const wrap = events => ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Estudo//PT', 'CALSCALE:GREGORIAN',
   ...events.flat(), 'END:VCALENDAR'].join('\r\n') + '\r\n';
-const event = (uid, date, lines) => ['BEGIN:VEVENT', `UID:${uid}@treino`, `DTSTAMP:${stamp(date, '00:00')}Z`, ...lines, 'END:VEVENT'];
+const event = (uid, date, lines) => ['BEGIN:VEVENT', `UID:${uid}@estudo`, `DTSTAMP:${stamp(date, '00:00')}Z`, ...lines, 'END:VEVENT'];
 
 export function weeklyIcs(settings, today) {
   const codes = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
@@ -164,7 +164,7 @@ export function weeklyIcs(settings, today) {
     events.push(event('semana-' + codes[wd], today, [
       'DTSTART:' + stamp(first, settings.times[kind]), 'DURATION:PT20M',
       'RRULE:FREQ=WEEKLY;BYDAY=' + codes[wd],
-      'SUMMARY:' + esc(kind === 'casa' ? 'Treino de hoje: abrir o site' : 'Treino de hoje (se não houver jogo): abrir o site'),
+      'SUMMARY:' + esc(kind === 'casa' ? 'Estudo de hoje: abrir o site' : 'Estudo de hoje (se não houver jogo): abrir o site'),
       ...alarm('-PT10M'), ...alarm('PT0M'),
     ]));
   });
@@ -195,7 +195,7 @@ export function summary(s, today) {
     ? `${day(e.date)} · ${e.title}: ${e.text}`
     : `${day(e.date)} · Inglês, ${e.title}: ${e.ok} de ${e.total} à primeira`);
   const minutes = recent.reduce((n, e) => n + e.minutes, 0);
-  return ['Treino dos últimos 7 dias', ...(lines.length ? lines : ['Ainda sem treinos esta semana.']), `Total: ${minutes} min`].join('\n');
+  return ['Estudo dos últimos 7 dias', ...(lines.length ? lines : ['Ainda sem estudo esta semana.']), `Total: ${minutes} min`].join('\n');
 }
 
 export function parseBackup(text) {
