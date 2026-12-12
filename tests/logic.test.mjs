@@ -1,0 +1,162 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as L from '../js/logic.js';
+
+const content = {
+  missions: [
+    { id: 'v1', mode: 'viagem', title: 'V1', minutes: 5, questions: [] },
+    { id: 'v2', mode: 'viagem', title: 'V2', minutes: 5, questions: [] },
+    { id: 'c1', mode: 'casa', title: 'C1', minutes: 10, questions: [] },
+  ],
+  order: ['mat', 'cn', 'hgp', 'pt'],
+  subjects: Object.fromEntries(['mat', 'cn', 'hgp', 'pt', 'ing'].map(k =>
+    [k, { name: k.toUpperCase(), tasks: [{ text: k + '-a' }, { text: k + '-b' }] }])),
+};
+const plan = (d, s) => L.planFor(d, s, content);
+// 2026-12-15 é terça-feira
+const TUE = '2026-12-15', MON = '2026-12-14', SUN = '2026-12-20', SAT = '2026-12-19';
+
+test('semana normal', () => {
+  const s = L.newState();
+  assert.equal(plan(MON, s).kind, 'viagem');
+  const t = plan(TUE, s);
+  assert.equal(t.kind, 'casa');
+  assert.deepEqual(t.items.map(i => i.type), ['ingles', 'papel']);
+  assert.equal(t.items[1].subject, 'mat');
+  assert.equal(plan(SAT, s).kind, 'jogo');
+  assert.deepEqual(plan(SAT, s).items, []);
+  assert.equal(plan(SUN, s).kind, 'opcional');
+});
+
+test('jogo marcado ao domingo', () => {
+  const s = L.newState(); s.games[SUN] = true;
+  assert.equal(plan(SUN, s).kind, 'jogo');
+});
+
+test('só duas missões de viagem por semana', () => {
+  const s = L.newState();
+  L.logMission(s, '2026-12-14', content.missions[0], 5, 5);
+  assert.equal(plan('2026-12-14', s).items[0].done, true);
+  assert.equal(plan('2026-12-16', s).items[0].missionId, 'v2');
+  L.logMission(s, '2026-12-16', content.missions[1], 5, 5);
+  assert.equal(plan('2026-12-16', s).items[0].done, true);
+  assert.equal(plan('2026-12-17', s).kind, 'descanso');
+  assert.equal(plan('2026-12-21', s).kind, 'viagem');
+});
+
+test('folgas do Natal', () => {
+  for (const d of ['2026-12-24', '2026-12-25', '2026-12-31', '2027-01-01'])
+    assert.equal(plan(d, L.newState()).kind, 'folga');
+});
+
+test('tarefa feita fica feita e a rotação avança', () => {
+  const s = L.newState();
+  L.completePaper(s, TUE, plan(TUE, s).items[1]);
+  const again = plan(TUE, s).items[1];
+  assert.equal(again.done, true); assert.equal(again.text, 'mat-a');
+  assert.equal(plan(SUN, s).items[1].subject, 'cn');
+});
+
+test('tarefa falhada reaparece uma só vez, sem acumular', () => {
+  const s = L.newState();
+  for (const d of [SUN, '2026-12-22', '2026-12-29']) {
+    const papers = plan(d, s).items.filter(i => i.type === 'papel');
+    assert.equal(papers.length, 1); assert.equal(papers[0].text, 'mat-a');
+  }
+});
+
+test('trocar matéria e tarefa escrita pelos pais', () => {
+  const s = L.newState();
+  L.swapPaper(s, content);
+  assert.equal(plan(TUE, s).items[1].subject, 'cn');
+  s.custom.cn = 'Ler a página 40';
+  assert.equal(plan(TUE, s).items[1].text, 'Ler a página 40');
+  L.completePaper(s, TUE, plan(TUE, s).items[1]);
+  assert.equal(s.custom.cn, undefined);
+});
+
+test('teste até 14 dias passa à frente', () => {
+  const s = L.newState();
+  s.tests = [{ id: 'a', subject: 'hgp', date: '2026-12-29' }];
+  assert.equal(plan(TUE, s).items[1].subject, 'hgp');
+  s.tests[0].date = '2026-12-30';
+  assert.equal(plan(TUE, s).items[1].subject, 'mat');
+});
+
+test('véspera e dia do teste têm prioridade sobre jogo e treino', () => {
+  const s = L.newState();
+  s.tests = [{ id: 'a', subject: 'ing', date: SUN }];
+  assert.equal(plan(SAT, s).kind, 'vespera');
+  assert.equal(plan(SUN, s).kind, 'teste');
+});
+
+test('revisão da véspera pode ser concluída', () => {
+  const s = L.newState();
+  s.tests = [{ id: 'a', subject: 'cn', date: TUE }];
+  L.completePaper(s, MON, plan(MON, s).items[0]);
+  assert.equal(plan(MON, s).items[0].done, true);
+  assert.equal(s.rot, 0);
+});
+
+test('erros voltam após 1, 3 e 7 dias', () => {
+  const s = L.newState();
+  L.recordAnswer(s, 'q', false, TUE);
+  assert.deepEqual(L.dueIds(s, TUE), []);
+  assert.deepEqual(L.dueIds(s, '2026-12-16'), ['q']);
+  L.recordAnswer(s, 'q', true, '2026-12-16');
+  assert.equal(s.srs.q.due, '2026-12-19');
+  L.recordAnswer(s, 'q', true, '2026-12-17');
+  assert.equal(s.srs.q.due, '2026-12-19');
+  L.recordAnswer(s, 'q', true, '2026-12-19');
+  assert.equal(s.srs.q.due, '2026-12-26');
+  L.recordAnswer(s, 'q', true, '2026-12-26');
+  assert.equal(s.srs.q, undefined);
+});
+
+test('correção tolera maiúsculas, pontuação, apóstrofos e contrações', () => {
+  assert.ok(L.sameAnswer('  he’s  35 years old. ', ['He is 35 years old']));
+  assert.ok(L.sameAnswer("He's got short hair", ['He has got short hair']));
+  assert.ok(L.sameAnswer('Ben’s', ["Ben's"]));
+  assert.ok(!L.sameAnswer('He has 35 years old', ['He is 35 years old']));
+  assert.ok(!L.sameAnswer('Bens', ["Ben's"]));
+  assert.ok(!L.sameAnswer('', ['x']));
+});
+
+test('quase certo', () => {
+  assert.ok(L.isNearMiss('firefigter', ['firefighter']));
+  assert.ok(!L.isNearMiss('doctor', ['firefighter']));
+  assert.ok(!L.isNearMiss('is', ['has']));
+});
+
+test('calendário semanal', () => {
+  const ics = L.weeklyIcs(L.newState().settings, TUE);
+  assert.match(ics, /DTSTART:20261215T183000/);
+  assert.match(ics, /DTSTART:20261220T103000/);
+  assert.equal(ics.match(/TRIGGER:-PT10M/g).length, 2);
+  assert.equal(ics.match(/TRIGGER:PT0M/g).length, 2);
+  assert.ok(ics.endsWith('END:VCALENDAR\r\n'));
+});
+
+test('calendário do teste: avisos 14, 7, 3 e 1, só futuros', () => {
+  const t = { id: 'a', subject: 'ing', date: '2027-02-10' };
+  const full = L.testIcs(t, 'Inglês', '2027-01-01');
+  for (const d of ['20270127', '20270203', '20270207', '20270209'])
+    assert.ok(full.includes(`DTSTART:${d}T180000`), d);
+  assert.match(full, /DTSTART;VALUE=DATE:20270210/);
+  assert.equal(L.testIcs(t, 'Inglês', '2027-02-05').match(/T180000/g).length, 2);
+});
+
+test('cópia de segurança', () => {
+  const s = L.newState(); s.rot = 2;
+  assert.equal(L.parseBackup(JSON.stringify(s)).rot, 2);
+  for (const bad of ['', 'x', '[]', '{}', 'null', '{"version":1,"log":3}'])
+    assert.throws(() => L.parseBackup(bad));
+});
+
+test('resumo dos últimos 7 dias', () => {
+  const s = L.newState();
+  L.logMission(s, TUE, content.missions[2], 7, 9);
+  L.logMission(s, '2026-12-01', content.missions[0], 1, 1);
+  const r = L.summary(s, TUE);
+  assert.match(r, /C1: 7 de 9/); assert.doesNotMatch(r, /V1/);
+});

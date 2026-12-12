@@ -1,0 +1,348 @@
+import * as L from './logic.js';
+import { missions } from './data/ingles.js';
+import { subjects, order } from './data/tarefas.js';
+
+const content = { missions, subjects, order };
+const KEY = 'treino-v1';
+const app = document.getElementById('app'), tabs = document.getElementById('tabs');
+const local = ['localhost', '127.0.0.1'].includes(location.hostname);
+const fakeDay = local && new URLSearchParams(location.search).get('hoje'); // só para experimentar
+const today = () => fakeDay || L.localToday();
+
+let state = load(), view = 'hoje';
+
+function load() {
+  try { const t = localStorage.getItem(KEY); return t ? L.parseBackup(t) : L.newState(); }
+  catch (e) {
+    console.error('Progresso ilegível', e);
+    try { localStorage.setItem(KEY + '-estragado', localStorage.getItem(KEY)); } catch { /* sem armazenamento */ }
+    return L.newState();
+  }
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); }
+  catch { toast('Não consegui guardar o progresso neste telemóvel.'); }
+}
+function h(tag, props = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k in el) el[k] = v;
+    else el.setAttribute(k, v);
+  }
+  el.append(...kids.flat().filter(x => x !== null && x !== undefined && x !== false && x !== ''));
+  return el;
+}
+const btn = (text, onclick, className = 'btn', props = {}) => h('button', { type: 'button', className, onclick, ...props }, text);
+let toastTimer;
+function toast(text) {
+  const t = document.getElementById('toast');
+  t.textContent = text; t.classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 4500);
+}
+const shortDate = d => d.slice(8) + '/' + d.slice(5, 7);
+
+// ---------- voz ----------
+const synth = window.speechSynthesis;
+function speak(text, rate = 0.85, auto = false) {
+  if (!synth) return toast('Este telemóvel não tem voz em inglês disponível.');
+  const voices = synth.getVoices();
+  const voice = voices.find(v => v.lang.replace('_', '-') === 'en-GB') || voices.find(v => v.lang.startsWith('en'));
+  if (voices.length && !voice) return toast('Falta uma voz em inglês nas definições do telemóvel.');
+  synth.cancel();
+  const u = new SpeechSynthesisUtterance(text.replace(/\.\.\./g, ''));
+  u.lang = 'en-GB'; u.rate = rate;
+  if (voice) u.voice = voice;
+  u.onerror = e => { if (!auto && !['canceled', 'interrupted'].includes(e.error)) toast('Toca em "Ouvir". Se não houver som, vê o volume e o modo silencioso.'); };
+  synth.speak(u);
+}
+const hush = () => synth && synth.cancel();
+
+// ---------- navegação ----------
+const VIEWS = { hoje: ['Hoje', home], progresso: ['Progresso', progress], pais: ['Pais', parents] };
+function go(v) { view = v; render(); window.scrollTo(0, 0); }
+function render() {
+  hush();
+  tabs.hidden = false;
+  tabs.replaceChildren(...Object.entries(VIEWS).map(([k, [name]]) =>
+    btn(name, () => go(k), '', k === view ? { 'aria-current': 'page' } : {})));
+  app.replaceChildren(...VIEWS[view][1]());
+}
+
+// ---------- hoje ----------
+const KIND = {
+  viagem: ['🎧', 'Dia de treino', 'Uma missão de ouvir, na viagem. Leva os auriculares.'],
+  casa: ['🏠', 'Treino em casa', 'Duas tarefas curtas. Depois, tempo livre.'],
+  opcional: ['🏠', 'Dia sem jogo?', 'Então há treino opcional, igual ao de terça.'],
+  jogo: ['⚽', 'Hoje é dia de jogo', 'Não há estudo. Boa sorte e diverte-te!'],
+  descanso: ['💤', 'Estudo em dia', 'Hoje não há missão. Descansa.'],
+  folga: ['🎄', 'Hoje é folga', 'Aproveita as férias.'],
+  vespera: ['📘', 'Amanhã há teste', 'Só uma revisão leve, e dormir cedo.'],
+  teste: ['🍀', 'Hoje há teste', 'Lê com calma. Treinaste para isto. Boa sorte!'],
+};
+const DAY = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+
+function home() {
+  const d = today(), plan = L.planFor(d, state, content), [, title, text] = KIND[plan.kind];
+  const start = L.weekStart(d), name = state.settings.name;
+  const allDone = plan.items.length > 0 && plan.items.every(i => i.done);
+  const test = L.nextTest(state, L.addDays(d, 1));
+  const week = h('ol', { className: 'week', 'aria-label': 'Esta semana' }, [0, 1, 2, 3, 4, 5, 6].map(i => {
+    const day = L.addDays(start, i), kind = L.dayKind(day, state), done = state.log.some(e => e.date === day);
+    return h('li', { className: day === d ? 'now' : '' },
+      DAY[L.weekday(day)],
+      h('span', { role: 'img', 'aria-label': done ? 'feito' : KIND[kind][1] }, done ? '✅' : KIND[kind][0]));
+  }));
+  return [
+    h('header', { className: 'top' },
+      h('p', {}, name ? `Olá, ${name}!` : 'Olá, craque!'),
+      h('h1', {}, allDone ? 'Feito por hoje. Boa!' : title),
+      h('p', {}, allDone ? 'Agora é tempo livre.' : text), week),
+    h('div', { className: 'body' },
+      plan.items.map(i => i.type === 'ingles' ? missionCard(i) : paperCard(i)),
+      (plan.kind === 'opcional' || state.games[d]) && btn(state.games[d] ? 'Afinal hoje não há jogo' : 'Hoje há jogo', () => {
+        if (state.games[d]) delete state.games[d]; else state.games[d] = true;
+        save(); render();
+      }, 'btn alt'),
+      test && h('div', { className: 'note' }, h('strong', {}, `Próximo teste: ${subjects[test.subject].name}`),
+        h('p', {}, `${shortDate(test.date)}, ${L.daysBetween(d, test.date) === 1 ? 'amanhã' : `faltam ${L.daysBetween(d, test.date)} dias`}`))),
+  ];
+}
+function missionCard(i) {
+  const m = missions.find(x => x.id === i.missionId);
+  const resume = state.current && state.current.missionId === i.missionId;
+  return h('section', { className: 'card' + (i.done ? ' done' : '') },
+    h('p', { className: 'meta' }, `${i.done ? '✅ ' : ''}Inglês · ${i.minutes} min`), h('h2', {}, i.title),
+    i.mode === 'casa' && m && h('p', { className: 'meta' }, `Para treinar mais: Workbook, páginas ${m.book}.`),
+    !i.done && btn(resume ? 'Continuar' : 'Começar', () => startMission(m)));
+}
+function paperCard(i) {
+  return h('section', { className: 'card' + (i.done ? ' done' : '') },
+    h('p', { className: 'meta' }, `${i.done ? '✅ ' : ''}${i.title} · ${i.minutes} min · em papel`), h('h2', {}, i.text),
+    i.solution && h('details', {}, h('summary', {}, 'Ver solução'), h('p', {}, i.solution)),
+    !i.done && btn('Feito', () => { L.completePaper(state, today(), i); save(); render(); }),
+    !i.done && !i.forTest && !i.light && btn('Trocar de matéria', () => { L.swapPaper(state, content); save(); render(); }, 'link'));
+}
+
+// ---------- missão ----------
+const allQuestions = new Map(missions.flatMap(m => m.questions).map(q => [q.id, q]));
+function startMission(m) {
+  const c = state.current;
+  if (!c || c.missionId !== m.id || c.ids.some(id => !allQuestions.has(id))) {
+    const own = m.questions.map(q => q.id);
+    const review = L.dueIds(state, today()).filter(id => allQuestions.has(id) && !own.includes(id)
+      && (m.mode === 'casa' || allQuestions.get(id).say)).slice(0, 2);
+    state.current = { missionId: m.id, ids: [...review, ...own], idx: 0, ok: 0, total: 0 };
+    save();
+  }
+  question(m);
+}
+function question(m) {
+  const c = state.current;
+  if (c.idx >= c.ids.length) return finish(m);
+  const q = allQuestions.get(c.ids[c.idx]);
+  tabs.hidden = true; hush();
+  const area = h('div', { className: 'stack' }), foot = h('div', { className: 'stack', 'aria-live': 'polite' });
+  app.replaceChildren(h('div', { className: 'quiz' },
+    h('div', { className: 'bar' }, btn('Parar', () => go('hoje'), 'link'),
+      h('progress', { max: c.ids.length, value: c.idx, 'aria-label': `Pergunta ${c.idx + 1} de ${c.ids.length}` }),
+      h('span', { className: 'meta' }, `${c.idx + 1}/${c.ids.length}`)),
+    q.say && h('div', { className: 'sound' }, btn('🔊 Ouvir', () => speak(q.say)), btn('Devagar', () => speak(q.say, 0.55), 'btn alt')),
+    h('h1', {}, q.prompt), area, foot));
+  window.scrollTo(0, 0);
+  if (q.say) speak(q.say, 0.85, true);
+
+  const answered = ok => {
+    if (q.type !== 'write') {
+      L.recordAnswer(state, q.id, ok, today());
+      const s = state.skills[q.skill] ||= { ok: 0, total: 0 };
+      s.total++; c.total++;
+      if (ok) { s.ok++; c.ok++; }
+    }
+    c.idx++; save();
+    const next = btn(c.idx < c.ids.length ? 'Seguinte' : 'Terminar', () => question(m));
+    foot.append(h('div', { className: 'note' },
+      h('strong', {}, q.type === 'write' ? 'Muito bem, escreveste um texto em inglês!' : ok ? 'Certo!' : 'Quase lá. Vamos ver:'),
+      q.say && h('p', { className: 'say', lang: 'en' }, q.say),
+      !ok && (q.type === 'order' || q.type === 'fill') && h('p', { className: 'say', lang: 'en' }, q.answer || q.accept[0]),
+      q.type !== 'write' && h('p', {}, q.explain)), next);
+    next.focus({ preventScroll: true });
+    if (q.type !== 'write') next.scrollIntoView({ block: 'end' });
+  };
+  ({ choice, fill, order: orderWords, write })[q.type](q, area, answered);
+}
+function choice(q, area, answered) {
+  const pics = q.options.some(o => o.icon);
+  const buttons = q.options.map(o => h('button', { type: 'button', className: 'opt', onclick: () => {
+    q.options.forEach((x, i) => {
+      buttons[i].disabled = true;
+      if (x.id === q.answer) buttons[i].classList.add('right');
+      else if (x.id === o.id) buttons[i].classList.add('other');
+    });
+    answered(o.id === q.answer);
+  } }, o.icon && h('span', { className: 'icon', 'aria-hidden': 'true' }, o.icon), h('span', {}, o.label)));
+  area.append(h('div', { className: 'opts' + (pics ? ' pics' : '') }, buttons));
+}
+function textField(tag, label) {
+  const el = h(tag, { lang: 'en', 'aria-label': label });
+  if (tag === 'input') el.type = 'text';
+  // Pede ao teclado que não corrija nem sugira.
+  for (const [k, v] of Object.entries({ autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' })) el.setAttribute(k, v);
+  return el;
+}
+function fill(q, area, answered) {
+  let retried = false;
+  const input = textField('input', 'A tua resposta'), hint = h('p', { className: 'meta', role: 'status' });
+  const check = h('button', { type: 'submit', className: 'btn' }, 'Verificar');
+  area.append(h('form', { className: 'card', onsubmit: e => {
+    e.preventDefault();
+    if (input.disabled) return;
+    if (!input.value.trim()) { hint.textContent = 'Escreve uma resposta, mesmo sem ter a certeza.'; return; }
+    const ok = L.sameAnswer(input.value, q.accept);
+    if (!ok && !retried && L.isNearMiss(input.value, q.accept)) {
+      retried = true; hint.textContent = 'Mesmo quase! Vê com atenção e tenta outra vez.'; input.focus(); return;
+    }
+    input.disabled = true; check.remove();
+    hint.textContent = ok && retried ? 'Conseguiste à segunda! Volta noutro dia, para ficar segura.' : '';
+    answered(ok && !retried);
+  } }, q.icon && h('span', { className: 'big', 'aria-hidden': 'true' }, q.icon), input, hint, check));
+}
+function orderWords(q, area, answered) {
+  const picked = [], line = h('div', { className: 'tiles line' }), pool = h('div', { className: 'tiles' });
+  const check = btn('Verificar', () => {
+    check.remove(); pool.remove();
+    [...line.children].forEach(b => { b.disabled = true; });
+    answered(L.sameAnswer(picked.map(i => q.words[i]).join(' '), [q.answer]));
+  });
+  const draw = () => {
+    line.replaceChildren(...picked.map((i, n) => btn(q.words[i], () => { picked.splice(n, 1); draw(); }, 'tile')));
+    pool.replaceChildren(...q.words.flatMap((w, i) => picked.includes(i) ? [] : [btn(w, () => { picked.push(i); draw(); }, 'tile')]));
+    check.disabled = picked.length !== q.words.length;
+  };
+  draw();
+  area.append(line, pool, check);
+}
+function write(q, area, answered) {
+  const text = textField('textarea', 'O teu texto');
+  const show = btn('Já escrevi, comparar', () => {
+    show.remove();
+    area.append(h('div', { className: 'card' }, h('h2', {}, 'Um exemplo'), h('p', { lang: 'en' }, q.model),
+      h('h2', {}, 'Confirma no teu texto'), q.checklist.map(c => h('label', { className: 'check' }, h('input', { type: 'checkbox' }), c))));
+    answered(true);
+  });
+  area.append(h('dl', { className: 'card facts', lang: 'en' }, q.facts.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])), text, show);
+}
+function finish(m) {
+  const c = state.current;
+  L.logMission(state, today(), m, c.ok, c.total);
+  state.current = null; save(); hush();
+  tabs.hidden = true;
+  app.replaceChildren(h('div', { className: 'quiz' }, h('p', { className: 'big', 'aria-hidden': 'true' }, '🏆'),
+    h('h1', {}, 'Missão completa!'),
+    h('p', {}, `${c.ok} de ${c.total} certas à primeira.`),
+    c.ok < c.total && h('p', { className: 'note' }, 'As outras voltam daqui a uns dias. É assim que ficam na memória.'),
+    btn('Voltar a hoje', () => go('hoje'))));
+  window.scrollTo(0, 0);
+}
+
+// ---------- progresso ----------
+function progress() {
+  const minutes = state.log.reduce((n, e) => n + e.minutes, 0), skills = Object.entries(state.skills);
+  const recent = [...state.log].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10);
+  return [
+    h('header', { className: 'top' }, h('h1', {}, 'O teu progresso'),
+      h('p', {}, state.log.length ? `${state.log.length} ${state.log.length === 1 ? 'tarefa feita' : 'tarefas feitas'}, ${minutes} minutos.` : 'A primeira tarefa aparece aqui.')),
+    h('div', { className: 'body' },
+      skills.length > 0 && h('section', { className: 'card' }, h('h2', {}, 'Inglês, certas à primeira'), skills.map(([k, v]) =>
+        h('div', { className: 'skill' }, h('span', {}, `${k}: ${v.ok} de ${v.total}`), h('progress', { max: v.total, value: v.ok, 'aria-label': k })))),
+      recent.length > 0 && h('section', { className: 'card' }, h('h2', {}, 'Últimas tarefas'), recent.map(e =>
+        h('div', { className: 'item' }, h('span', {}, e.kind === 'papel' ? e.title : `Inglês: ${e.title}`), h('span', { className: 'meta' }, shortDate(e.date))))),
+      btn('Enviar aos pais', shareSummary)),
+  ];
+}
+async function shareSummary() {
+  const text = L.summary(state, today());
+  try {
+    if (navigator.share) await navigator.share({ text });
+    else { await navigator.clipboard.writeText(text); toast('Resumo copiado. Cola-o numa mensagem.'); }
+  } catch (e) { if (e.name !== 'AbortError') toast('Não consegui partilhar o resumo.'); }
+}
+
+// ---------- pais ----------
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = h('a', { href: url, download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+async function sendFile(name, text, type) {
+  const file = new File([text], name, { type });
+  if (!navigator.canShare || !navigator.canShare({ files: [file] })) return download(name, text, type);
+  try { await navigator.share({ files: [file] }); }
+  catch (e) { if (e.name !== 'AbortError') download(name, text, type); }
+}
+const calButtons = (name, make) => [
+  btn('Adicionar ao calendário', () => download(name, make(), 'text/calendar')),
+  btn('Enviar lembrete a outra pessoa', () => sendFile(name, make(), 'text/calendar'), 'btn alt')];
+
+function parents() {
+  const s = state.settings, set = fn => e => { fn(e.target.value); save(); };
+  const kinds = { viagem: 'Treino: ouvir na viagem', casa: 'Estudo em casa', opcional: 'Casa, se não houver jogo', jogo: 'Jogo', descanso: 'Descanso' };
+  const full = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+  const pick = (opts, value, onchange) => h('select', { onchange }, Object.entries(opts).map(([v, t]) => h('option', { value: v, selected: v === value }, t)));
+  const subjectNames = Object.fromEntries(['ing', ...order].map(k => [k, subjects[k].name]));
+  const testSubject = pick(subjectNames, 'ing', () => {}), testDate = h('input', { type: 'date', min: today() });
+  const taskSubject = pick(subjectNames, 'pt', () => { task.value = state.custom[taskSubject.value] || ''; });
+  const task = h('input', { type: 'text', value: state.custom.pt || '', placeholder: 'Ex.: ler a página 40' });
+  const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    try { state = L.parseBackup(await f.text()); save(); render(); toast('Cópia reposta.'); }
+    catch { toast('Este ficheiro não é uma cópia válida. Nada foi alterado.'); }
+  } });
+  const tests = state.tests.filter(t => t.date >= today()).sort((a, b) => a.date.localeCompare(b.date));
+  return [
+    h('header', { className: 'top' }, h('h1', {}, 'Para os pais'), h('p', {}, 'Tudo fica guardado só neste telemóvel.')),
+    h('div', { className: 'body' },
+      h('section', { className: 'card' }, h('h2', {}, 'Datas dos testes'),
+        h('div', { className: 'row' }, h('label', {}, 'Matéria', testSubject), h('label', {}, 'Data', testDate)),
+        btn('Guardar teste', () => {
+          if (!testDate.value || testDate.value < today()) return toast('Escolhe uma data a partir de hoje.');
+          state.tests.push({ id: Date.now().toString(36), subject: testSubject.value, date: testDate.value });
+          save(); render();
+        }),
+        tests.map(t => h('div', { className: 'test' },
+          h('strong', {}, `${subjects[t.subject].name}, ${shortDate(t.date)}`),
+          calButtons(`teste-${t.date}.ics`, () => L.testIcs(t, subjects[t.subject].name, today())),
+          btn('Apagar teste', () => { state.tests = state.tests.filter(x => x.id !== t.id); save(); render(); }, 'link')))),
+      h('section', { className: 'card' }, h('h2', {}, 'Lembretes do estudo'),
+        h('div', { className: 'row' },
+          h('label', {}, 'Dias em casa', h('input', { type: 'time', value: s.times.casa, onchange: set(v => { if (v) s.times.casa = v; }) })),
+          h('label', {}, 'Dia opcional', h('input', { type: 'time', value: s.times.opcional, onchange: set(v => { if (v) s.times.opcional = v; }) }))),
+        calButtons('treino.ics', () => L.weeklyIcs(s, today())),
+        h('p', { className: 'meta' }, 'Se mudarem o dia ou a hora, apaguem primeiro os eventos antigos no calendário.')),
+      h('section', { className: 'card' }, h('h2', {}, 'Próxima tarefa em papel'),
+        h('label', {}, 'Matéria', taskSubject), h('label', {}, 'Tarefa', task),
+        btn('Guardar tarefa', () => {
+          const v = task.value.trim();
+          if (v) state.custom[taskSubject.value] = v; else delete state.custom[taskSubject.value];
+          save(); toast(v ? 'Aparece na próxima vez que for essa matéria.' : 'Volta a tarefa normal.');
+        })),
+      h('section', { className: 'card' }, h('h2', {}, 'A semana'),
+        h('label', {}, 'Nome a mostrar', h('input', { type: 'text', value: s.name, maxLength: 20, onchange: set(v => { s.name = v.trim(); }) })),
+        [1, 2, 3, 4, 5, 6, 0].map(i => h('label', {}, full[i], pick(kinds, s.days[i], set(v => { s.days[i] = v; }))))),
+      h('section', { className: 'card' }, h('h2', {}, 'Cópia de segurança'),
+        btn('Guardar cópia', () => sendFile('treino-copia.json', JSON.stringify(state), 'application/json'), 'btn alt'),
+        btn('Repor cópia', () => file.click(), 'btn alt'), file,
+        h('p', { className: 'meta' }, 'Repor uma cópia substitui o progresso deste telemóvel.'))),
+  ];
+}
+
+let shownDay = today();
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) hush();
+  else if (today() !== shownDay && !tabs.hidden) { shownDay = today(); render(); }
+});
+if (synth) synth.getVoices();
+render();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn('Sem modo offline', e));

@@ -1,0 +1,29 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { missions } from '../js/data/ingles.js';
+import { subjects, order } from '../js/data/tarefas.js';
+import { sameAnswer } from '../js/logic.js';
+
+test('perguntas coerentes', () => {
+  const ids = new Set();
+  for (const m of missions) for (const q of m.questions) {
+    assert.ok(!ids.has(q.id), q.id); ids.add(q.id);
+    assert.ok(q.prompt && q.explain, q.id);
+    assert.ok(['choice', 'fill', 'order', 'write'].includes(q.type), q.id);
+    if (q.type === 'choice') {
+      assert.ok(q.options.some(o => o.id === q.answer), q.id);
+      assert.equal(new Set(q.options.map(o => o.id)).size, q.options.length);
+    }
+    if (q.type === 'fill') assert.ok(q.accept.length, q.id);
+    if (q.type === 'order') {
+      assert.deepEqual([...q.words].sort(), q.answer.split(' ').sort(), q.id);
+      assert.ok(!sameAnswer(q.words.join(' '), [q.answer]), q.id + ' já vem ordenada');
+    }
+    if (q.type === 'write') assert.ok(q.model && q.checklist.length);
+    if (m.mode === 'viagem') { assert.equal(q.type, 'choice'); assert.ok(q.say); }
+  }
+  for (const mode of ['viagem', 'casa']) assert.ok(missions.some(m => m.mode === mode));
+});
+test('cada matéria tem tarefas', () => {
+  for (const k of [...order, 'ing']) assert.ok(subjects[k].tasks.length >= 2, k);
+});
