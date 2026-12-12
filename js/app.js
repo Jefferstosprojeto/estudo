@@ -10,6 +10,7 @@ const fakeDay = local && new URLSearchParams(location.search).get('hoje'); // s�
 const today = () => fakeDay || L.localToday();
 
 let state = load(), view = 'hoje';
+let trial = null; // estado verdadeiro, guardado enquanto se experimenta
 
 function load() {
   try { const t = localStorage.getItem(KEY); return t ? L.parseBackup(t) : L.newState(); }
@@ -20,6 +21,7 @@ function load() {
   }
 }
 function save() {
+  if (trial) return;
   try { localStorage.setItem(KEY, JSON.stringify(state)); }
   catch { toast('Não consegui guardar o progresso neste telemóvel.'); }
 }
@@ -60,7 +62,10 @@ const hush = () => synth && synth.cancel();
 
 // ---------- navegação ----------
 const VIEWS = { hoje: ['Hoje', home], progresso: ['Progresso', progress], pais: ['Pais', parents] };
-function go(v) { view = v; render(); window.scrollTo(0, 0); }
+function go(v) {
+  if (trial) { state = trial; trial = null; v = 'pais'; }
+  view = v; render(); window.scrollTo(0, 0);
+}
 function render() {
   hush();
   tabs.hidden = false;
@@ -104,6 +109,8 @@ function home() {
         if (state.games[d]) delete state.games[d]; else state.games[d] = true;
         save(); render();
       }, 'btn alt'),
+      ['jogo', 'descanso', 'folga'].includes(plan.kind) && !state.games[d] && btn('Quero estudar hoje', () => { state.extra[d] = true; save(); render(); }, 'btn alt'),
+      state.extra[d] && !allDone && btn('Afinal hoje não estudo', () => { delete state.extra[d]; save(); render(); }, 'link'),
       test && h('div', { className: 'note' }, h('strong', {}, `Próximo teste: ${subjects[test.subject].name}`),
         h('p', {}, `${shortDate(test.date)}, ${L.daysBetween(d, test.date) === 1 ? 'amanhã' : `faltam ${L.daysBetween(d, test.date)} dias`}`))),
   ];
@@ -136,6 +143,11 @@ function startMission(m) {
     save();
   }
   question(m);
+}
+function tryMission(mode) {
+  trial = state;
+  state = { ...structuredClone(trial), current: null, srs: {} };
+  startMission(missions.find(m => m.mode === mode));
 }
 function question(m) {
   const c = state.current;
@@ -240,8 +252,9 @@ function finish(m) {
   app.replaceChildren(h('div', { className: 'quiz' }, h('p', { className: 'big', 'aria-hidden': 'true' }, '🏆'),
     h('h1', {}, 'Missão completa!'),
     h('p', {}, `${c.ok} de ${c.total} certas à primeira.`),
-    c.ok < c.total && h('p', { className: 'note' }, 'As outras voltam daqui a uns dias. É assim que ficam na memória.'),
-    btn('Voltar a hoje', () => go('hoje'))));
+    !trial && c.ok < c.total && h('p', { className: 'note' }, 'As outras voltam daqui a uns dias. É assim que ficam na memória.'),
+    trial && h('p', { className: 'note' }, 'Foi só uma experiência. Nada ficou registado.'),
+    btn(trial ? 'Voltar a Pais' : 'Voltar a hoje', () => go('hoje'))));
   window.scrollTo(0, 0);
 }
 
@@ -300,10 +313,18 @@ function parents() {
     try { state = L.parseBackup(await f.text()); save(); render(); toast('Cópia reposta.'); }
     catch { toast('Este ficheiro não é uma cópia válida. Nada foi alterado.'); }
   } });
+  const soon = new Date(Date.now() + 5 * 60000), clock = x => [x.getHours(), x.getMinutes()].map(n => String(n).padStart(2, '0')).join(':');
+  const trialTime = h('input', { type: 'time', value: clock(new Date()) < '18:30' ? '18:30' : clock(soon) });
   const tests = state.tests.filter(t => t.date >= today()).sort((a, b) => a.date.localeCompare(b.date));
   return [
     h('header', { className: 'top' }, h('h1', {}, 'Para os pais'), h('p', {}, 'Tudo fica guardado só neste telemóvel.')),
     h('div', { className: 'body' },
+      h('section', { className: 'card' }, h('h2', {}, 'Experimentar agora'),
+        h('p', { className: 'meta' }, 'Funciona em qualquer dia e não conta para o progresso.'),
+        btn('Experimentar missão de ouvir', () => tryMission('viagem')),
+        btn('Experimentar missão de casa', () => tryMission('casa')),
+        h('label', {}, 'Lembrete para hoje às', trialTime),
+        calButtons('estudo-hoje.ics', () => L.onceIcs(today(), trialTime.value || '18:30'))),
       h('section', { className: 'card' }, h('h2', {}, 'Datas dos testes'),
         h('div', { className: 'row' }, h('label', {}, 'Matéria', testSubject), h('label', {}, 'Data', testDate)),
         btn('Guardar teste', () => {
@@ -345,4 +366,8 @@ document.addEventListener('visibilitychange', () => {
 });
 if (synth) synth.getVoices();
 render();
+if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+  // Versão nova: recarrega, mas nunca a meio de uma missão.
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!tabs.hidden) location.reload(); }, { once: true });
+}
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn('Sem modo offline', e));

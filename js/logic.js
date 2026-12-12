@@ -21,7 +21,7 @@ export function newState() {
       days: ['opcional', 'viagem', 'casa', 'viagem', 'viagem', 'viagem', 'jogo'],
       times: { casa: '18:30', opcional: '10:30' },
     },
-    games: {}, tests: [], log: [], srs: {}, rot: 0, taskIdx: {}, custom: {}, skills: {}, current: null,
+    games: {}, extra: {}, tests: [], log: [], srs: {}, rot: 0, taskIdx: {}, custom: {}, skills: {}, current: null,
   };
 }
 
@@ -65,6 +65,7 @@ export function dayKind(date, s) {
   const tests = s.tests.map(t => t.date);
   if (tests.includes(date)) return 'teste';
   if (tests.includes(addDays(date, 1))) return 'vespera';
+  if (s.extra[date]) return 'casa';
   if (DAYS_OFF.includes(date.slice(5))) return 'folga';
   if (s.games[date]) return 'jogo';
   return s.settings.days[weekday(date)];
@@ -171,6 +172,9 @@ export function weeklyIcs(settings, today) {
   return wrap(events);
 }
 
+export const onceIcs = (date, time) => wrap([event(`unico-${date}-${time.replace(':', '')}`, date, [
+  'DTSTART:' + stamp(date, time), 'DURATION:PT20M', 'SUMMARY:Estudo de hoje: abrir o site', ...alarm('PT0M')])]);
+
 export function testIcs(t, subjectName, today) {
   const events = [event(`teste-${t.id}`, today, [
     'DTSTART;VALUE=DATE:' + t.date.replace(/-/g, ''), 'SUMMARY:' + esc('Teste de ' + subjectName)])];
@@ -202,7 +206,7 @@ export function parseBackup(text) {
   const d = JSON.parse(text), base = newState();
   const obj = x => x && typeof x === 'object' && !Array.isArray(x);
   const ok = obj(d) && d.version === 1 && Array.isArray(d.log) && Array.isArray(d.tests) && Number.isInteger(d.rot)
-    && ['games', 'srs', 'taskIdx', 'custom', 'settings'].every(k => obj(d[k])) && (d.skills === undefined || obj(d.skills))
+    && ['games', 'srs', 'taskIdx', 'custom', 'settings'].every(k => obj(d[k])) && ['skills', 'extra'].every(k => d[k] === undefined || obj(d[k]))
     && Array.isArray(d.settings.days) && d.settings.days.length === 7 && obj(d.settings.times);
   if (!ok) throw new Error('Cópia de segurança inválida');
   return { ...base, ...d, settings: { ...base.settings, ...d.settings } };

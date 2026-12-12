@@ -160,3 +160,19 @@ test('resumo dos últimos 7 dias', () => {
   const r = L.summary(s, TUE);
   assert.match(r, /C1: 7 de 9/); assert.doesNotMatch(r, /V1/);
 });
+
+test('estudar num dia sem estudo', () => {
+  const s = L.newState(); s.extra[SAT] = true;
+  assert.equal(plan(SAT, s).kind, 'casa'); assert.equal(plan(SAT, s).items.length, 2);
+  assert.equal(plan('2026-12-26', s).kind, 'jogo');
+});
+
+test('cópia antiga, sem dias extra, continua a abrir', () => {
+  const old = L.newState(); delete old.extra;
+  assert.deepEqual(L.parseBackup(JSON.stringify(old)).extra, {});
+});
+
+test('lembrete único', () => {
+  const ics = L.onceIcs('2026-12-12', '18:30');
+  assert.match(ics, /DTSTART:20261212T183000/); assert.match(ics, /TRIGGER:PT0M/); assert.doesNotMatch(ics, /RRULE/);
+});
