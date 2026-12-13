@@ -1,4 +1,4 @@
-// Perguntas originais. Unidade 2: família, profissões, aparência e roupa.
+// Perguntas originais. Unidade 2 (família, profissões, aparência, roupa) e Unidade 3 (casa).
 const o = (id, icon, label) => ({ id, icon, label });
 const J = {
   fire: o('fire', '🧑‍🚒', 'firefighter'), police: o('police', '👮', 'police officer'), doc: o('doc', '🧑‍⚕️', 'doctor'),
@@ -7,8 +7,33 @@ const J = {
 };
 const P = { hosp: o('hosp', '🏥', 'hospital'), school: o('school', '🏫', 'school'), farm: o('pfarm', '🐄', 'farm'), rest: o('rest', '🍽️', 'restaurant') };
 
+const R = {
+  bed: o('bed', '🛏️', 'bedroom'), kit: o('kit', '🍳', 'kitchen'), bath: o('bath', '🛁', 'bathroom'),
+  living: o('living', '🛋️', 'living room'), garden: o('garden', '🌳', 'garden'),
+};
+
 // Introdução mostrada antes da primeira pergunta de cada assunto, nas missões de casa.
 export const topics = {
+  there: {
+    name: 'There is / There are', rule: 'Serve para dizer o que há num lugar. Em português dizemos sempre "há", mas em inglês contas primeiro:',
+    examples: [['There is a tree in the garden.', 'Uma só coisa: there is.'], ['There are two trees in the garden.', 'Várias coisas: there are, com s na palavra.']],
+  },
+  rooms: {
+    name: 'Partes da casa', rule: 'Muitas acabam em room, que quer dizer divisão:',
+    examples: [['bedroom', 'quarto (bed = cama)'], ['bathroom', 'casa de banho (bath = banho)'], ['living room', 'sala']],
+  },
+  prep: {
+    name: 'Onde está?', rule: 'Três palavras pequenas dizem onde está uma coisa:',
+    examples: [['on the bed', 'em cima da cama'], ['under the bed', 'debaixo da cama'], ['in the bag', 'dentro do saco']],
+  },
+  family: {
+    name: 'A família', rule: 'Aprende as palavras aos pares:',
+    examples: [['mother, father', 'mãe, pai'], ['sister, brother', 'irmã, irmão'], ['grandmother, grandfather', 'avó, avô'], ['aunt, uncle', 'tia, tio']],
+  },
+  have: {
+    name: 'Have got (ter)', rule: 'A forma muda conforme a pessoa:',
+    examples: [['I have got a bike.', 'I, you, we, they: have got.'], ['He has got a bike.', 'He, she, it: has got.'], ['He has not got a car.', 'Na negativa, o not fica antes de got.']],
+  },
   describe: {
     name: 'Descrever uma pessoa', rule: 'O verbo muda conforme o que queres dizer:',
     examples: [['I am 10 years old.', 'Idade: verbo to be. Com he ou she, usa-se is.'],
@@ -71,6 +96,94 @@ export const missions = [
         model: 'His name is Leo Grant. He is 35 years old. He is a firefighter. He has got short brown hair and green eyes. He is wearing a blue shirt and black boots.',
         checklist: ['Idade com "He is…"', 'Profissão com "a": He is a…', 'Cabelo e olhos com "He has got…"', 'Roupa com "He is wearing…"', 'Maiúscula no início e ponto no fim'],
         explain: 'Compara com o modelo, frase a frase.' },
+    ],
+  },
+  {
+    id: 'c-u3-house', mode: 'casa', unit: 3, title: 'A minha casa', minutes: 10, book: '26 a 29',
+    questions: [
+      { id: 'c2-1', topic: 'there', hint: 'Conta as coisas: é uma só ou são várias?', type: 'choice', skill: 'Grammar', prompt: 'There ___ a lamp in the bedroom.',
+        options: [o('are', '', 'are'), o('is', '', 'is')], answer: 'is', explain: 'É uma só coisa (a lamp): There is.' },
+      { id: 'c2-2', topic: 'there', hint: 'Conta as coisas: é uma só ou são várias?', type: 'choice', skill: 'Grammar', prompt: 'There ___ two beds in the bedroom.',
+        options: [o('are', '', 'are'), o('is', '', 'is')], answer: 'are', explain: 'São duas camas (two beds): There are.' },
+      { id: 'c2-3', topic: 'there', hint: 'Começa por There e pelo verbo. O lugar fica no fim.', type: 'order', skill: 'Writing', prompt: 'Põe por ordem: Há três livros em cima da mesa.',
+        words: ['books', 'are', 'on', 'There', 'the', 'three', 'table'], answer: 'There are three books on the table', explain: 'There are + quantos + o quê + onde.' },
+      { id: 'c2-4', topic: 'rooms', hint: 'Começa por k e acaba em n: k _ _ _ _ _ n.', type: 'fill', skill: 'Vocabulary', prompt: 'Escreve em inglês: cozinha', icon: '🍳', accept: ['kitchen', 'a kitchen', 'the kitchen'], explain: 'kitchen = cozinha. Atenção ao t antes do ch.' },
+      { id: 'c2-5', topic: 'prep', hint: 'Debaixo da cama = under the bed.', type: 'choice', skill: 'Grammar', prompt: 'O gato está debaixo da mesa: The cat is ___ the table.',
+        options: [o('on', '', 'on'), o('in', '', 'in'), o('under', '', 'under')], answer: 'under', explain: 'under = debaixo de' },
+      { id: 'c2-6', topic: 'prep', hint: 'Está lá dentro, não em cima nem debaixo.', type: 'choice', skill: 'Grammar', prompt: 'A bola está dentro da caixa: The ball is ___ the box.',
+        options: [o('in', '', 'in'), o('under', '', 'under'), o('on', '', 'on')], answer: 'in', explain: 'in = dentro de; on = em cima de' },
+      { id: 'c2-7', topic: 'there', hint: 'É um só sofá. Sofá = sofa; na sala = in the living room. Exemplo: There is a tree in the garden.', type: 'fill', skill: 'Writing', prompt: 'Escreve em inglês: Há um sofá na sala.',
+        accept: ['There is a sofa in the living room', "There's a sofa in the living room"], explain: 'There is + a sofa + in the living room.' },
+      { id: 'c2-8', topic: 'there', type: 'write', skill: 'Writing', prompt: 'Descreve este quarto em 4 frases. Podes escrever aqui ou no caderno.',
+        facts: [['Room', 'bedroom, big'], ['Things', 'one bed, one desk, two chairs'], ['Lamp', 'on the desk'], ['Ball', 'under the bed']],
+        model: 'The bedroom is big. There is a bed and a desk. There are two chairs. The lamp is on the desk. The ball is under the bed.',
+        checklist: ['Uma coisa: "There is a…"', 'Várias coisas: "There are…", com s no fim da palavra', 'Onde está: on, in ou under', 'Maiúscula no início e ponto no fim'],
+        explain: 'Compara com o modelo, frase a frase.' },
+    ],
+  },
+  {
+    id: 'v-u3-house', mode: 'viagem', unit: 3, title: 'A casa nova', minutes: 5, book: '26 a 29',
+    questions: [
+      { id: 'v2-1', topic: 'rooms', type: 'choice', skill: 'Listening', say: 'This is my bedroom.', prompt: 'Que parte da casa é?',
+        options: [R.bath, R.bed, R.kit], answer: 'bed', explain: 'bedroom = quarto' },
+      { id: 'v2-2', topic: 'rooms', type: 'choice', skill: 'Listening', say: 'My mother is in the kitchen.', prompt: 'Onde está a mãe?',
+        options: [R.kit, R.garden, R.living], answer: 'kit', explain: 'in the kitchen = na cozinha' },
+      { id: 'v2-3', topic: 'there', type: 'choice', skill: 'Listening', say: 'There is a big garden.', prompt: 'O que é que a casa tem?',
+        options: [R.living, R.bath, R.garden], answer: 'garden', explain: 'There is a big garden = há um jardim grande' },
+      { id: 'v2-4', topic: 'rooms', type: 'choice', skill: 'Listening', say: 'My father is in the living room. My sister is in the bathroom.', prompt: 'Onde está a irmã?',
+        options: [R.living, R.bath, R.bed], answer: 'bath', explain: 'Ouviste dois lugares. My sister = a minha irmã, e ela está na bathroom (casa de banho).' },
+      { id: 'v2-5', topic: 'there', type: 'choice', skill: 'Listening', say: 'There are three bedrooms and two bathrooms.', prompt: 'Quantos quartos há?',
+        options: [o('2', '2️⃣', 'two'), o('3', '3️⃣', 'three'), o('4', '4️⃣', 'four')], answer: '3', explain: 'three bedrooms = três quartos; two bathrooms = duas casas de banho' },
+      { id: 'v2-6', topic: 'prep', type: 'choice', skill: 'Listening', say: 'The cat is under the table.', prompt: 'Onde está o gato?',
+        options: [o('on', '', 'Em cima da mesa'), o('under', '', 'Debaixo da mesa'), o('next', '', 'Ao lado da mesa')], answer: 'under', explain: 'under = debaixo de' },
+      { id: 'v2-7', topic: 'prep', type: 'choice', skill: 'Listening', say: 'The book is on the bed. The ball is in the box.', prompt: 'Onde está a bola?',
+        options: [o('bed', '', 'Em cima da cama'), o('ubox', '', 'Debaixo da caixa'), o('box', '', 'Dentro da caixa')], answer: 'box', explain: 'in the box = dentro da caixa. Em cima da cama está o livro.' },
+      { id: 'v2-8', topic: 'there', type: 'choice', skill: 'Listening', say: 'In the bedroom, there is a ...', prompt: 'A frase ficou a meio. Que tipo de palavra falta?',
+        options: [o('coisa', '🪑', 'uma coisa'), o('idade', '🎂', 'uma idade'), o('prof', '👮', 'uma profissão')], answer: 'coisa', explain: 'Depois de "there is a" vem, quase sempre, uma coisa: bed, desk, lamp…' },
+    ],
+  },
+  {
+    id: 'c-u2-family', mode: 'casa', unit: 2, title: 'A família', minutes: 10, book: '14 a 17',
+    questions: [
+      { id: 'c3-1', topic: 'family', hint: 'É o teu avô.', type: 'choice', skill: 'Vocabulary', prompt: "My father's father is my ___.",
+        options: [o('uncle', '', 'uncle'), o('gf', '', 'grandfather'), o('brother', '', 'brother')], answer: 'gf', explain: 'O pai do meu pai é o meu avô: grandfather.' },
+      { id: 'c3-2', topic: 'family', hint: 'd _ _ gh _ _ _. O gh escreve-se, mas não se ouve.', type: 'fill', skill: 'Vocabulary', prompt: 'Escreve em inglês: filha', icon: '👧', accept: ['daughter', 'a daughter'], explain: 'daughter = filha; son = filho' },
+      { id: 'c3-3', topic: 'family', hint: 'Quatro letras: w _ _ e. O par é husband (marido).', type: 'fill', skill: 'Vocabulary', prompt: 'Escreve em inglês: esposa', accept: ['wife', 'a wife'], explain: 'wife = esposa; husband = marido' },
+      { id: 'c3-4', topic: 'possessive', hint: "Começa por This is. A dona vem antes: Ana's dog.", type: 'order', skill: 'Writing', prompt: 'Põe por ordem: Esta é a mãe da Sara.',
+        words: ['mother', 'is', "Sara's", 'This'], answer: "This is Sara's mother", explain: "Sara's mother = a mãe da Sara" },
+      { id: 'c3-5', topic: 'possessive', hint: "Quem é a dona do carro? O nome dela + 's. O ' está na tecla 123.", type: 'fill', skill: 'Grammar', prompt: 'Completa em inglês. O carro da Emma = ___ car', accept: ["Emma's", "Emma's car"], explain: "Nome + 's: Emma's car." },
+      { id: 'c3-6', topic: 'have', hint: 'Com I, you, we e they usa-se a forma mais comprida.', type: 'choice', skill: 'Grammar', prompt: 'I ___ got two brothers.',
+        options: [o('has', '', 'has'), o('have', '', 'have')], answer: 'have', explain: 'I have got. Só he, she e it usam has.' },
+      { id: 'c3-7', topic: 'have', hint: 'My sister é o mesmo que she.', type: 'choice', skill: 'Grammar', prompt: 'My sister ___ got a dog.',
+        options: [o('has', '', 'has'), o('have', '', 'have')], answer: 'has', explain: 'My sister = she, por isso has got.' },
+      { id: 'c3-8', topic: 'have', hint: 'O not fica no meio: I have not got a cat.', type: 'order', skill: 'Writing', prompt: 'Põe por ordem: A minha mãe não tem irmãs.',
+        words: ['got', 'My', 'sisters', 'has', 'mother', 'not', 'any'], answer: 'My mother has not got any sisters', explain: 'has + not + got. Any aparece antes do plural nas frases negativas.' },
+      { id: 'c3-9', topic: 'family', type: 'write', skill: 'Writing', prompt: 'Apresenta a família da Emma em 4 frases. Podes escrever aqui ou no caderno.',
+        facts: [['Mother', 'Kate, teacher'], ['Father', 'Paul, farmer'], ['Brother', 'Sam, 8'], ['Pet', 'a black cat']],
+        model: "Emma's mother is Kate. She is a teacher. Emma's father is Paul. He is a farmer. Her brother Sam is 8 years old. They have got a black cat.",
+        checklist: ["Possessivo: Emma's…", 'Profissão com "a": She is a…', 'Idade com "is", não com "has"', 'They have got…', 'Maiúscula no início e ponto no fim'],
+        explain: 'Compara com o modelo, frase a frase.' },
+    ],
+  },
+  {
+    id: 'v-u2-looks', mode: 'viagem', unit: 2, title: 'Quem é quem?', minutes: 5, book: '19 a 21',
+    questions: [
+      { id: 'v3-1', topic: 'family', type: 'choice', skill: 'Listening', say: 'My grandmother has got a black cat.', prompt: 'De quem é o gato?',
+        options: [o('gf', '👴', 'grandfather'), o('gm', '👵', 'grandmother'), o('baby', '👶', 'baby')], answer: 'gm', explain: 'grandmother = avó; grandfather = avô' },
+      { id: 'v3-2', topic: 'clothes', type: 'choice', skill: 'Listening', say: 'This is my brother. He is wearing a green T-shirt.', prompt: 'De que cor é a T-shirt?',
+        options: [o('blue', '🔵', 'blue'), o('red', '🔴', 'red'), o('green', '🟢', 'green')], answer: 'green', explain: 'a green T-shirt = uma T-shirt verde' },
+      { id: 'v3-3', topic: 'describe', type: 'choice', skill: 'Listening', say: 'Kate is tall. Her brother is short.', prompt: 'Como é o irmão?',
+        options: [o('tall', '', 'Alto'), o('short', '', 'Baixo')], answer: 'short', explain: 'tall = alto; short = baixo. O alto não é o irmão: é a Kate.' },
+      { id: 'v3-4', topic: 'describe', type: 'choice', skill: 'Listening', say: 'My aunt is friendly and funny.', prompt: 'Como é a tia?',
+        options: [o('shy', '', 'Tímida e calma'), o('friendly', '', 'Simpática e divertida'), o('lazy', '', 'Preguiçosa')], answer: 'friendly', explain: 'friendly = simpática; funny = divertida' },
+      { id: 'v3-5', topic: 'describe', type: 'choice', skill: 'Listening', say: 'Sam has got blue eyes. His sister has got brown eyes.', prompt: 'De que cor são os olhos da irmã?',
+        options: [o('blue', '🔵', 'blue'), o('brown', '🟤', 'brown'), o('green', '🟢', 'green')], answer: 'brown', explain: 'His sister = a irmã dele: brown eyes (castanhos).' },
+      { id: 'v3-6', topic: 'clothes', type: 'choice', skill: 'Listening', say: 'My grandfather is wearing a hat and a scarf.', prompt: 'Além do chapéu, o que usa o avô?',
+        options: [o('scarf', '🧣', 'scarf'), o('glasses', '👓', 'glasses'), o('trainers', '👟', 'trainers')], answer: 'scarf', explain: 'scarf = cachecol; hat = chapéu' },
+      { id: 'v3-7', topic: 'clothes', type: 'choice', skill: 'Listening', say: 'She is wearing a black ...', prompt: 'A frase ficou a meio. Que tipo de palavra falta?',
+        options: [o('lugar', '📍', 'um lugar'), o('roupa', '👗', 'uma roupa'), o('idade', '🎂', 'uma idade')], answer: 'roupa', explain: 'Depois de "is wearing a black" vem uma roupa: coat, hat, dress…' },
+      { id: 'v3-8', topic: 'jobs', type: 'choice', skill: 'Listening', say: 'My father is a mechanic. My uncle is a chef. My uncle has got short hair.', prompt: 'Qual é a profissão do pai?',
+        options: [J.chef, J.police, J.mech], answer: 'mech', explain: 'My father = o meu pai: mechanic (mecânico). O chef é o tio.' },
     ],
   },
 ];

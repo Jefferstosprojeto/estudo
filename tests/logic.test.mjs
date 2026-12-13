@@ -12,12 +12,13 @@ const content = {
   subjects: Object.fromEntries(['mat', 'cn', 'hgp', 'pt', 'ing'].map(k =>
     [k, { name: k.toUpperCase(), tasks: [{ text: k + '-a' }, { text: k + '-b' }] }])),
 };
+const mk = () => { const s = L.newState(); s.settings.subjects = [...content.order]; return s; };
 const plan = (d, s) => L.planFor(d, s, content);
 // 2026-12-15 é terça-feira
 const TUE = '2026-12-15', MON = '2026-12-14', SUN = '2026-12-20', SAT = '2026-12-19';
 
 test('semana normal', () => {
-  const s = L.newState();
+  const s = mk();
   assert.equal(plan(MON, s).kind, 'viagem');
   const t = plan(TUE, s);
   assert.equal(t.kind, 'casa');
@@ -29,12 +30,12 @@ test('semana normal', () => {
 });
 
 test('jogo marcado ao domingo', () => {
-  const s = L.newState(); s.games[SUN] = true;
+  const s = mk(); s.games[SUN] = true;
   assert.equal(plan(SUN, s).kind, 'jogo');
 });
 
 test('só duas missões de viagem por semana', () => {
-  const s = L.newState();
+  const s = mk();
   L.logMission(s, '2026-12-14', content.missions[0], 5, 5);
   assert.equal(plan('2026-12-14', s).items[0].done, true);
   assert.equal(plan('2026-12-16', s).items[0].missionId, 'v2');
@@ -46,11 +47,11 @@ test('só duas missões de viagem por semana', () => {
 
 test('folgas do Natal', () => {
   for (const d of ['2026-12-24', '2026-12-25', '2026-12-31', '2027-01-01'])
-    assert.equal(plan(d, L.newState()).kind, 'folga');
+    assert.equal(plan(d, mk()).kind, 'folga');
 });
 
 test('tarefa feita fica feita e a rotação avança', () => {
-  const s = L.newState();
+  const s = mk();
   L.completePaper(s, TUE, plan(TUE, s).items[1]);
   const again = plan(TUE, s).items[1];
   assert.equal(again.done, true); assert.equal(again.text, 'mat-a');
@@ -58,7 +59,7 @@ test('tarefa feita fica feita e a rotação avança', () => {
 });
 
 test('tarefa falhada reaparece uma só vez, sem acumular', () => {
-  const s = L.newState();
+  const s = mk();
   for (const d of [SUN, '2026-12-22', '2026-12-29']) {
     const papers = plan(d, s).items.filter(i => i.type === 'papel');
     assert.equal(papers.length, 1); assert.equal(papers[0].text, 'mat-a');
@@ -66,8 +67,8 @@ test('tarefa falhada reaparece uma só vez, sem acumular', () => {
 });
 
 test('trocar matéria e tarefa escrita pelos pais', () => {
-  const s = L.newState();
-  L.swapPaper(s, content);
+  const s = mk();
+  L.swapPaper(s);
   assert.equal(plan(TUE, s).items[1].subject, 'cn');
   s.custom.cn = 'Ler a página 40';
   assert.equal(plan(TUE, s).items[1].text, 'Ler a página 40');
@@ -76,7 +77,7 @@ test('trocar matéria e tarefa escrita pelos pais', () => {
 });
 
 test('teste até 14 dias passa à frente', () => {
-  const s = L.newState();
+  const s = mk();
   s.tests = [{ id: 'a', subject: 'hgp', date: '2026-12-29' }];
   assert.equal(plan(TUE, s).items[1].subject, 'hgp');
   s.tests[0].date = '2026-12-30';
@@ -84,14 +85,14 @@ test('teste até 14 dias passa à frente', () => {
 });
 
 test('véspera e dia do teste têm prioridade sobre jogo e treino', () => {
-  const s = L.newState();
+  const s = mk();
   s.tests = [{ id: 'a', subject: 'ing', date: SUN }];
   assert.equal(plan(SAT, s).kind, 'vespera');
   assert.equal(plan(SUN, s).kind, 'teste');
 });
 
 test('revisão da véspera pode ser concluída', () => {
-  const s = L.newState();
+  const s = mk();
   s.tests = [{ id: 'a', subject: 'cn', date: TUE }];
   L.completePaper(s, MON, plan(MON, s).items[0]);
   assert.equal(plan(MON, s).items[0].done, true);
@@ -99,7 +100,7 @@ test('revisão da véspera pode ser concluída', () => {
 });
 
 test('erros voltam após 1, 3 e 7 dias', () => {
-  const s = L.newState();
+  const s = mk();
   L.recordAnswer(s, 'q', false, TUE);
   assert.deepEqual(L.dueIds(s, TUE), []);
   assert.deepEqual(L.dueIds(s, '2026-12-16'), ['q']);
@@ -129,7 +130,7 @@ test('quase certo', () => {
 });
 
 test('calendário semanal', () => {
-  const ics = L.weeklyIcs(L.newState().settings, TUE);
+  const ics = L.weeklyIcs(mk().settings, TUE);
   assert.match(ics, /DTSTART:20261215T183000/);
   assert.match(ics, /DTSTART:20261220T103000/);
   assert.equal(ics.match(/TRIGGER:-PT10M/g).length, 2);
@@ -147,14 +148,14 @@ test('calendário do teste: avisos 14, 7, 3 e 1, só futuros', () => {
 });
 
 test('cópia de segurança', () => {
-  const s = L.newState(); s.rot = 2;
+  const s = mk(); s.rot = 2;
   assert.equal(L.parseBackup(JSON.stringify(s)).rot, 2);
   for (const bad of ['', 'x', '[]', '{}', 'null', '{"version":1,"log":3}'])
     assert.throws(() => L.parseBackup(bad));
 });
 
 test('resumo dos últimos 7 dias', () => {
-  const s = L.newState();
+  const s = mk();
   L.logMission(s, TUE, content.missions[2], 7, 9);
   L.logMission(s, '2026-12-01', content.missions[0], 1, 1);
   const r = L.summary(s, TUE);
@@ -162,17 +163,33 @@ test('resumo dos últimos 7 dias', () => {
 });
 
 test('estudar num dia sem estudo', () => {
-  const s = L.newState(); s.extra[SAT] = true;
+  const s = mk(); s.extra[SAT] = true;
   assert.equal(plan(SAT, s).kind, 'casa'); assert.equal(plan(SAT, s).items.length, 2);
   assert.equal(plan('2026-12-26', s).kind, 'jogo');
 });
 
 test('cópia antiga, sem dias extra, continua a abrir', () => {
-  const old = L.newState(); delete old.extra;
+  const old = mk(); delete old.extra;
   assert.deepEqual(L.parseBackup(JSON.stringify(old)).extra, {});
 });
 
 test('lembrete único', () => {
   const ics = L.onceIcs('2026-12-12', '18:30');
   assert.match(ics, /DTSTART:20261212T183000/); assert.match(ics, /TRIGGER:PT0M/); assert.doesNotMatch(ics, /RRULE/);
+});
+
+test('só Inglês enquanto os pais não ligarem outras matérias', () => {
+  const s = L.newState();
+  assert.deepEqual(plan(TUE, s).items.map(i => i.type), ['ingles']);
+  s.tests = [{ id: 'a', subject: 'mat', date: '2026-12-20' }];
+  assert.equal(plan(TUE, s).items.length, 1);
+  s.tests = []; s.settings.subjects = ['hgp'];
+  const p = plan(TUE, s).items[1];
+  assert.equal(p.subject, 'hgp'); assert.equal(p.canSwap, false);
+});
+
+test('progresso antigo, sem escolha de matérias, fica só com Inglês', () => {
+  const old = L.newState(); delete old.settings.subjects; old.rot = 1;
+  const s = L.parseBackup(JSON.stringify(old));
+  assert.deepEqual(s.settings.subjects, []); assert.equal(s.rot, 1);
 });

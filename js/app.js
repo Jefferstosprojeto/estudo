@@ -77,7 +77,7 @@ function render() {
 // ---------- hoje ----------
 const KIND = {
   viagem: ['🎧', 'Dia de treino', 'Uma missão de ouvir, na viagem. Leva os auriculares.'],
-  casa: ['🏠', 'Estudo em casa', 'Duas tarefas curtas. Depois, tempo livre.'],
+  casa: ['🏠', 'Estudo em casa', 'Um estudo curto. Depois, tempo livre.'],
   opcional: ['🏠', 'Dia sem jogo?', 'Então há estudo opcional, igual ao de terça.'],
   jogo: ['⚽', 'Hoje é dia de jogo', 'Não há estudo. Boa sorte e diverte-te!'],
   descanso: ['💤', 'Estudo em dia', 'Hoje não há missão. Descansa.'],
@@ -128,7 +128,7 @@ function paperCard(i) {
     h('p', { className: 'meta' }, `${i.done ? '✅ ' : ''}${i.title} · ${i.minutes} min · em papel`), h('h2', {}, i.text),
     i.solution && h('details', {}, h('summary', {}, 'Ver solução'), h('p', {}, i.solution)),
     !i.done && btn('Feito', () => { L.completePaper(state, today(), i); save(); render(); }),
-    !i.done && !i.forTest && !i.light && btn('Trocar de matéria', () => { L.swapPaper(state, content); save(); render(); }, 'link'));
+    !i.done && i.canSwap && btn('Trocar de matéria', () => { L.swapPaper(state); save(); render(); }, 'link'));
 }
 
 // ---------- missão ----------
@@ -318,10 +318,11 @@ function parents() {
   const kinds = { viagem: 'Dia de treino: ouvir na viagem', casa: 'Estudo em casa', opcional: 'Casa, se não houver jogo', jogo: 'Jogo', descanso: 'Descanso' };
   const full = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
   const pick = (opts, value, onchange) => h('select', { onchange }, Object.entries(opts).map(([v, t]) => h('option', { value: v, selected: v === value }, t)));
-  const subjectNames = Object.fromEntries(['ing', ...order].map(k => [k, subjects[k].name]));
+  const subjectNames = Object.fromEntries(order.map(k => [k, subjects[k].name]));
+  const active = order.filter(k => s.subjects.includes(k));
   const testSubject = pick(subjectNames, 'ing', () => {}), testDate = h('input', { type: 'date', min: today() });
-  const taskSubject = pick(subjectNames, 'pt', () => { task.value = state.custom[taskSubject.value] || ''; });
-  const task = h('input', { type: 'text', value: state.custom.pt || '', placeholder: 'Ex.: ler a página 40' });
+  const taskSubject = pick(Object.fromEntries(active.map(k => [k, subjects[k].name])), active[0], () => { task.value = state.custom[taskSubject.value] || ''; });
+  const task = h('input', { type: 'text', value: state.custom[active[0]] || '', placeholder: 'Ex.: ler a página 40' });
   const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async e => {
     const f = e.target.files[0];
     if (!f) return;
@@ -340,6 +341,12 @@ function parents() {
         btn('Experimentar missão de casa', () => tryMission('casa')),
         h('label', {}, 'Lembrete para hoje às', trialTime),
         calButtons('estudo-hoje.ics', () => L.onceIcs(today(), trialTime.value || '18:30'))),
+      h('section', { className: 'card' }, h('h2', {}, 'Matérias para estudar'),
+        h('p', { className: 'meta' }, 'As missões de Inglês estão sempre ligadas. Cada matéria que ligarem entra na rotação, uma por dia de estudo em casa, com mais 10 minutos em papel.'),
+        order.map(k => h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: s.subjects.includes(k), onchange: e => {
+          s.subjects = order.filter(x => x === k ? e.target.checked : s.subjects.includes(x));
+          const y = window.scrollY; save(); render(); window.scrollTo(0, y);
+        } }), k === 'ing' ? 'Inglês em papel (Workbook, Unidade 3)' : subjects[k].name))),
       h('section', { className: 'card' }, h('h2', {}, 'Datas dos testes'),
         h('div', { className: 'row' }, h('label', {}, 'Matéria', testSubject), h('label', {}, 'Data', testDate)),
         btn('Guardar teste', () => {
@@ -357,7 +364,7 @@ function parents() {
           h('label', {}, 'Dia opcional', h('input', { type: 'time', value: s.times.opcional, onchange: set(v => { if (v) s.times.opcional = v; }) }))),
         calButtons('estudo.ics', () => L.weeklyIcs(s, today())),
         h('p', { className: 'meta' }, 'Se mudarem o dia ou a hora, apaguem primeiro os eventos antigos no calendário.')),
-      h('section', { className: 'card' }, h('h2', {}, 'Próxima tarefa em papel'),
+      active.length > 0 && h('section', { className: 'card' }, h('h2', {}, 'Próxima tarefa em papel'),
         h('label', {}, 'Matéria', taskSubject), h('label', {}, 'Tarefa', task),
         btn('Guardar tarefa', () => {
           const v = task.value.trim();

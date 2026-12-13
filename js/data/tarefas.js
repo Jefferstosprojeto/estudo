@@ -1,5 +1,5 @@
 // Tarefas de 10 minutos em papel.
-export const order = ['mat', 'cn', 'hgp', 'pt'];
+export const order = ['ing', 'mat', 'cn', 'hgp', 'pt'];
 export const subjects = {
   mat: { name: 'Matemática', tasks: [
     { text: 'Desenha três ângulos com o transferidor: 40°, 90° e 125°. Escreve o nome de cada tipo.', solution: '40° é agudo, 90° é reto e 125° é obtuso. Pede a alguém para medir os teus.' },

@@ -19,6 +19,7 @@ export function newState() {
     settings: {
       name: '',
       days: ['opcional', 'viagem', 'casa', 'viagem', 'viagem', 'viagem', 'jogo'],
+      subjects: [], // matérias em papel escolhidas pelos pais; as missões de Inglês estão sempre ligadas
       times: { casa: '18:30', opcional: '10:30' },
     },
     games: {}, extra: {}, tests: [], log: [], srs: {}, rot: 0, taskIdx: {}, custom: {}, skills: {}, current: null,
@@ -49,14 +50,16 @@ export function nextTest(s, date) {
 function paperItem(s, date, content) {
   const done = doneOn(s, date, 'papel');
   if (done) return { ...done, type: 'papel', done: true };
-  const test = s.tests.filter(t => { const n = daysBetween(date, t.date); return n >= 1 && n <= TEST_WINDOW; })
+  const active = content.order.filter(k => s.settings.subjects.includes(k));
+  if (!active.length) return null;
+  const test = s.tests.filter(t => { if (!active.includes(t.subject)) return false; const n = daysBetween(date, t.date); return n >= 1 && n <= TEST_WINDOW; })
     .sort((a, b) => a.date.localeCompare(b.date))[0];
-  const subject = test ? test.subject : content.order[s.rot % content.order.length];
+  const subject = test ? test.subject : active[s.rot % active.length];
   const { name, tasks } = content.subjects[subject];
   const task = tasks[(s.taskIdx[subject] || 0) % tasks.length];
   const custom = s.custom[subject];
   return {
-    type: 'papel', subject, title: name, minutes: 10, done: false, forTest: !!test,
+    type: 'papel', subject, title: name, minutes: 10, done: false, forTest: !!test, canSwap: !test && active.length > 1,
     text: custom || task.text, solution: custom ? '' : task.solution || '',
   };
 }
@@ -107,7 +110,7 @@ export function completePaper(s, date, item) {
   if (!item.forTest) s.rot += 1;
 }
 
-export function swapPaper(s, content) { s.rot = (s.rot + 1) % content.order.length; }
+export function swapPaper(s) { s.rot += 1; }
 
 // ---------- repetição dos erros ----------
 export function recordAnswer(s, id, ok, date) {
@@ -209,5 +212,7 @@ export function parseBackup(text) {
     && ['games', 'srs', 'taskIdx', 'custom', 'settings'].every(k => obj(d[k])) && ['skills', 'extra'].every(k => d[k] === undefined || obj(d[k]))
     && Array.isArray(d.settings.days) && d.settings.days.length === 7 && obj(d.settings.times);
   if (!ok) throw new Error('Cópia de segurança inválida');
-  return { ...base, ...d, settings: { ...base.settings, ...d.settings } };
+  const settings = { ...base.settings, ...d.settings };
+  if (!Array.isArray(settings.subjects)) settings.subjects = [];
+  return { ...base, ...d, settings };
 }

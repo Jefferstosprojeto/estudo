@@ -1,6 +1,6 @@
 // Guarda o site no telemóvel e responde daí, para funcionar na viagem sem rede.
 // Em cada nova versão, mudar o número.
-const CACHE = 'treino-5';
+const CACHE = 'treino-6';
 const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png',
   'js/app.js', 'js/logic.js', 'js/data/ingles.js', 'js/data/tarefas.js'];
 
