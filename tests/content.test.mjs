@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { missions } from '../js/data/ingles.js';
+import { missions, topics } from '../js/data/ingles.js';
 import { subjects, order } from '../js/data/tarefas.js';
 import { sameAnswer } from '../js/logic.js';
 
@@ -31,5 +31,12 @@ test('perguntas de casa têm ajuda que não dá a resposta', () => {
   for (const m of missions.filter(m => m.mode === 'casa')) for (const q of m.questions.filter(q => q.type !== 'write')) {
     assert.ok(q.hint, q.id);
     for (const a of q.accept || (q.type === 'order' ? [q.answer] : [])) assert.ok(!q.hint.toLowerCase().includes(a.toLowerCase()), q.id);
+  }
+});
+test('cada pergunta tem assunto com introdução', () => {
+  for (const m of missions) for (const q of m.questions) {
+    const t = topics[q.topic];
+    assert.ok(t && t.name && t.rule && t.examples.length >= 2, q.id);
+    for (const a of q.accept || []) assert.ok(!JSON.stringify(t).toLowerCase().includes(a.toLowerCase()), q.id + ': a introdução dá a resposta');
   }
 });

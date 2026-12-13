@@ -1,5 +1,5 @@
 import * as L from './logic.js';
-import { missions } from './data/ingles.js';
+import { missions, topics } from './data/ingles.js';
 import { subjects, order } from './data/tarefas.js';
 
 const content = { missions, subjects, order };
@@ -139,7 +139,7 @@ function startMission(m) {
     const own = m.questions.map(q => q.id);
     const review = L.dueIds(state, today()).filter(id => allQuestions.has(id) && !own.includes(id)
       && (m.mode === 'casa' || allQuestions.get(id).say)).slice(0, 2);
-    state.current = { missionId: m.id, ids: [...review, ...own], idx: 0, ok: 0, total: 0 };
+    state.current = { missionId: m.id, ids: [...review, ...own], seen: [], idx: 0, ok: 0, total: 0 };
     save();
   }
   question(m);
@@ -149,10 +149,22 @@ function tryMission(mode) {
   state = { ...structuredClone(trial), current: null, srs: {} };
   startMission(missions.find(m => m.mode === mode));
 }
+function intro(m, key) {
+  const t = topics[key];
+  tabs.hidden = true; hush();
+  app.replaceChildren(h('div', { className: 'quiz' },
+    btn('Parar', () => go('hoje'), 'link'),
+    h('div', {}, h('p', { className: 'meta' }, 'Antes de começar'), h('h1', {}, t.name)), h('p', {}, t.rule),
+    h('div', { className: 'card' }, t.examples.map(([en, pt]) => h('div', {}, h('p', { className: 'say', lang: 'en' }, en), h('p', { className: 'meta' }, pt)))),
+    btn('Percebi, vamos lá', () => { state.current.seen.push(key); save(); question(m); })));
+  window.scrollTo(0, 0);
+}
 function question(m) {
   const c = state.current;
   if (c.idx >= c.ids.length) return finish(m);
-  const q = allQuestions.get(c.ids[c.idx]);
+  const q = allQuestions.get(c.ids[c.idx]), topic = topics[q.topic];
+  c.seen ||= [];
+  if (m.mode === 'casa' && !c.seen.includes(q.topic)) return intro(m, q.topic);
   tabs.hidden = true; hush();
   const area = h('div', { className: 'stack' }), foot = h('div', { className: 'stack', 'aria-live': 'polite' });
   const help = q.hint && btn('💡 Preciso de ajuda', () => help.replaceWith(h('p', { className: 'note', role: 'status' }, q.hint)), 'link');
@@ -161,7 +173,7 @@ function question(m) {
       h('progress', { max: c.ids.length, value: c.idx, 'aria-label': `Pergunta ${c.idx + 1} de ${c.ids.length}` }),
       h('span', { className: 'meta' }, `${c.idx + 1}/${c.ids.length}`)),
     q.say && h('div', { className: 'sound' }, btn('🔊 Ouvir', () => speak(q.say)), btn('Devagar', () => speak(q.say, 0.55), 'btn alt')),
-    h('h1', {}, q.prompt), help, area, foot));
+    h('div', {}, h('p', { className: 'meta' }, `Assunto: ${topic.name}`), h('h1', {}, q.prompt)), help, area, foot));
   window.scrollTo(0, 0);
   if (q.say) speak(q.say, 0.85, true);
 
