@@ -27,3 +27,9 @@ test('perguntas coerentes', () => {
 test('cada matéria tem tarefas', () => {
   for (const k of [...order, 'ing']) assert.ok(subjects[k].tasks.length >= 2, k);
 });
+test('perguntas de casa têm ajuda que não dá a resposta', () => {
+  for (const m of missions.filter(m => m.mode === 'casa')) for (const q of m.questions.filter(q => q.type !== 'write')) {
+    assert.ok(q.hint, q.id);
+    for (const a of q.accept || (q.type === 'order' ? [q.answer] : [])) assert.ok(!q.hint.toLowerCase().includes(a.toLowerCase()), q.id);
+  }
+});

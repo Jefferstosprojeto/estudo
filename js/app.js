@@ -155,16 +155,18 @@ function question(m) {
   const q = allQuestions.get(c.ids[c.idx]);
   tabs.hidden = true; hush();
   const area = h('div', { className: 'stack' }), foot = h('div', { className: 'stack', 'aria-live': 'polite' });
+  const help = q.hint && btn('💡 Preciso de ajuda', () => help.replaceWith(h('p', { className: 'note', role: 'status' }, q.hint)), 'link');
   app.replaceChildren(h('div', { className: 'quiz' },
     h('div', { className: 'bar' }, btn('Parar', () => go('hoje'), 'link'),
       h('progress', { max: c.ids.length, value: c.idx, 'aria-label': `Pergunta ${c.idx + 1} de ${c.ids.length}` }),
       h('span', { className: 'meta' }, `${c.idx + 1}/${c.ids.length}`)),
     q.say && h('div', { className: 'sound' }, btn('🔊 Ouvir', () => speak(q.say)), btn('Devagar', () => speak(q.say, 0.55), 'btn alt')),
-    h('h1', {}, q.prompt), area, foot));
+    h('h1', {}, q.prompt), help, area, foot));
   window.scrollTo(0, 0);
   if (q.say) speak(q.say, 0.85, true);
 
   const answered = ok => {
+    if (help) help.remove();
     if (q.type !== 'write') {
       L.recordAnswer(state, q.id, ok, today());
       const s = state.skills[q.skill] ||= { ok: 0, total: 0 };
@@ -205,6 +207,8 @@ function textField(tag, label) {
 function fill(q, area, answered) {
   let retried = false;
   const input = textField('input', 'A tua resposta'), hint = h('p', { className: 'meta', role: 'status' });
+  const close = ok => { input.disabled = true; check.remove(); skip.remove(); answered(ok); };
+  const skip = btn('Não sei, mostra-me', () => { hint.textContent = ''; close(false); }, 'link');
   const check = h('button', { type: 'submit', className: 'btn' }, 'Verificar');
   area.append(h('form', { className: 'card', onsubmit: e => {
     e.preventDefault();
@@ -214,10 +218,9 @@ function fill(q, area, answered) {
     if (!ok && !retried && L.isNearMiss(input.value, q.accept)) {
       retried = true; hint.textContent = 'Mesmo quase! Vê com atenção e tenta outra vez.'; input.focus(); return;
     }
-    input.disabled = true; check.remove();
     hint.textContent = ok && retried ? 'Conseguiste à segunda! Volta noutro dia, para ficar segura.' : '';
-    answered(ok && !retried);
-  } }, q.icon && h('span', { className: 'big', 'aria-hidden': 'true' }, q.icon), input, hint, check));
+    close(ok && !retried);
+  } }, q.icon && h('span', { className: 'big', 'aria-hidden': 'true' }, q.icon), input, hint, check, skip));
 }
 function orderWords(q, area, answered) {
   const picked = [], line = h('div', { className: 'tiles line' }), pool = h('div', { className: 'tiles' });
