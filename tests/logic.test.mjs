@@ -34,15 +34,61 @@ test('jogo marcado ao domingo', () => {
   assert.equal(plan(SUN, s).kind, 'jogo');
 });
 
-test('só duas missões de viagem por semana', () => {
+test('todos os dias de treino têm missão de ouvir', () => {
   const s = mk();
   L.logMission(s, '2026-12-14', content.missions[0], 5, 5);
   assert.equal(plan('2026-12-14', s).items[0].done, true);
   assert.equal(plan('2026-12-16', s).items[0].missionId, 'v2');
   L.logMission(s, '2026-12-16', content.missions[1], 5, 5);
   assert.equal(plan('2026-12-16', s).items[0].done, true);
-  assert.equal(plan('2026-12-17', s).kind, 'descanso');
-  assert.equal(plan('2026-12-21', s).kind, 'viagem');
+  for (const d of ['2026-12-17', '2026-12-18']) {
+    assert.equal(plan(d, s).kind, 'viagem');
+    assert.equal(plan(d, s).items.length, 1);
+  }
+});
+
+test('de segunda a sexta há sempre uma tarefa', () => {
+  const s = L.newState(); // só Inglês, como vem de origem
+  for (const d of ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18'])
+    assert.ok(plan(d, s).items.length >= 1, d);
+  assert.deepEqual(plan(SAT, s).items, []);
+});
+
+test('tarefa dada pelos pais aparece no dia escolhido', () => {
+  const s = L.newState();
+  const sug = L.suggestTask(s, 'mat', content);
+  assert.equal(sug.text, 'mat-a');
+  assert.equal(L.suggestTask(s, 'mat', content, 1).text, 'mat-b');
+  L.addTask(s, { date: TUE, subject: 'mat', text: sug.text }, 't1');
+  const items = plan(TUE, s).items;
+  assert.deepEqual(items.map(i => i.type), ['ingles', 'tarefa']);
+  assert.equal(items[1].title, 'MAT');
+  assert.equal(items[1].done, false);
+  L.completeTask(s, TUE, items[1], content);
+  L.completeTask(s, TUE, items[1], content); // duas vezes não conta duas
+  assert.equal(plan(TUE, s).items[1].done, true);
+  assert.equal(s.log.filter(e => e.taskId === 't1').length, 1);
+  assert.equal(L.suggestTask(s, 'mat', content).text, 'mat-b');
+  assert.match(L.summary(s, TUE), /MAT: mat-a/);
+});
+
+test('tarefa dos pais num dia sem estudo', () => {
+  const s = L.newState();
+  L.addTask(s, { date: SAT, subject: 'pt', text: 'Ler 10 páginas' }, 't2');
+  assert.equal(L.dayKind(SAT, s), 'tarefa');
+  assert.deepEqual(plan(SAT, s).items.map(i => i.text), ['Ler 10 páginas']);
+  L.addTask(s, { date: '2026-12-25', subject: 'pt', text: 'x' }, 't3');
+  assert.equal(L.dayKind('2026-12-25', s), 'tarefa');
+  L.removeTask(s, 't2');
+  assert.equal(L.dayKind(SAT, s), 'jogo');
+  assert.equal(plan(TUE, s).items.length, 1);
+});
+
+test('tarefa escrita pelos pais não mexe na ordem do livro', () => {
+  const s = L.newState();
+  L.addTask(s, { date: TUE, subject: 'mat', text: 'Fazer a ficha' }, 't4');
+  L.completeTask(s, TUE, plan(TUE, s).items[1], content);
+  assert.equal(L.suggestTask(s, 'mat', content).text, 'mat-a');
 });
 
 test('folgas do Natal', () => {

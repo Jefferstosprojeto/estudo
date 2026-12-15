@@ -9,7 +9,6 @@ export const localToday = (now = new Date()) =>
   [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-');
 
 const DAYS_OFF = ['12-24', '12-25', '12-31', '01-01'];
-const TRIPS_PER_WEEK = 2;
 const TEST_WINDOW = 14;
 const REVIEW_STEPS = [1, 3, 7];
 
@@ -22,7 +21,7 @@ export function newState() {
       subjects: [], // matérias em papel escolhidas pelos pais; as missões de Inglês estão sempre ligadas
       times: { casa: '18:30', opcional: '10:30' },
     },
-    games: {}, extra: {}, tests: [], log: [], srs: {}, rot: 0, taskIdx: {}, custom: {}, skills: {}, current: null,
+    games: {}, extra: {}, tests: [], assigned: [], log: [], srs: {}, rot: 0, taskIdx: {}, custom: {}, skills: {}, current: null,
   };
 }
 
@@ -69,9 +68,10 @@ export function dayKind(date, s) {
   if (tests.includes(date)) return 'teste';
   if (tests.includes(addDays(date, 1))) return 'vespera';
   if (s.extra[date]) return 'casa';
-  if (DAYS_OFF.includes(date.slice(5))) return 'folga';
-  if (s.games[date]) return 'jogo';
-  return s.settings.days[weekday(date)];
+  if (DAYS_OFF.includes(date.slice(5))) return s.assigned.some(t => t.date === date) ? 'tarefa' : 'folga';
+  const base = s.games[date] ? 'jogo' : s.settings.days[weekday(date)];
+  if (['jogo', 'descanso', 'folga'].includes(base) && s.assigned.some(t => t.date === date)) return 'tarefa';
+  return base;
 }
 
 export function planFor(date, s, content) {
@@ -86,14 +86,41 @@ export function planFor(date, s, content) {
       solution: '',
     }];
   } else if (kind === 'viagem') {
-    const start = weekStart(date);
-    const trips = s.log.filter(e => e.kind === 'viagem' && e.date >= start && e.date < date).length;
-    if (trips >= TRIPS_PER_WEEK) kind = 'descanso';
-    else items = [missionItem(s, date, 'viagem', content)];
+    items = [missionItem(s, date, 'viagem', content)];
   } else if (kind === 'casa' || kind === 'opcional') {
     items = [missionItem(s, date, 'casa', content), paperItem(s, date, content)];
   }
+  items.push(...tasksOn(s, date, content));
   return { date, kind, items: items.filter(Boolean) };
+}
+
+// ---------- tarefas dadas pelos pais ----------
+const tasksOn = (s, date, content) => s.assigned.filter(t => t.date === date).map(t => ({
+  type: 'tarefa', id: t.id, subject: t.subject, title: content.subjects[t.subject]?.name || 'Tarefa',
+  text: t.text, solution: t.solution || '', minutes: 10, done: s.log.some(e => e.taskId === t.id),
+}));
+
+export function suggestTask(s, subject, content, offset = 0) {
+  const tasks = content.subjects[subject].tasks;
+  const t = tasks[((s.taskIdx[subject] || 0) + offset) % tasks.length];
+  return { text: t.text, solution: t.solution || '' };
+}
+
+export function addTask(s, { date, subject, text, solution = '' }, id = Date.now().toString(36)) {
+  s.assigned.push({ id, date, subject, text, solution });
+  return id;
+}
+
+export const removeTask = (s, id) => { s.assigned = s.assigned.filter(t => t.id !== id); };
+
+export function completeTask(s, date, item, content) {
+  if (s.log.some(e => e.taskId === item.id)) return;
+  const { id, subject, title, text, solution } = item;
+  s.log.push({ date, kind: 'tarefa', taskId: id, subject, title, text, solution, minutes: 10 });
+  // Se era a sugestão do livro, a próxima sugestão passa à seguinte.
+  const tasks = content.subjects[subject]?.tasks || [];
+  const i = tasks.findIndex(t => t.text === text);
+  if (i >= 0 && i === (s.taskIdx[subject] || 0) % tasks.length) s.taskIdx[subject] = (s.taskIdx[subject] || 0) + 1;
 }
 
 export function logMission(s, date, mission, ok, total) {
@@ -198,7 +225,7 @@ export function summary(s, today) {
   const recent = s.log.filter(e => e.date > addDays(today, -7) && e.date <= today)
     .sort((a, b) => a.date.localeCompare(b.date));
   const day = d => d.slice(8) + '/' + d.slice(5, 7);
-  const lines = recent.map(e => e.kind === 'papel'
+  const lines = recent.map(e => !e.missionId
     ? `${day(e.date)} · ${e.title}: ${e.text}`
     : `${day(e.date)} · Inglês, ${e.title}: ${e.ok} de ${e.total} à primeira`);
   const minutes = recent.reduce((n, e) => n + e.minutes, 0);
@@ -209,7 +236,7 @@ export function parseBackup(text) {
   const d = JSON.parse(text), base = newState();
   const obj = x => x && typeof x === 'object' && !Array.isArray(x);
   const ok = obj(d) && d.version === 1 && Array.isArray(d.log) && Array.isArray(d.tests) && Number.isInteger(d.rot)
-    && ['games', 'srs', 'taskIdx', 'custom', 'settings'].every(k => obj(d[k])) && ['skills', 'extra'].every(k => d[k] === undefined || obj(d[k]))
+    && ['games', 'srs', 'taskIdx', 'custom', 'settings'].every(k => obj(d[k])) && ['skills', 'extra'].every(k => d[k] === undefined || obj(d[k])) && (d.assigned === undefined || Array.isArray(d.assigned))
     && Array.isArray(d.settings.days) && d.settings.days.length === 7 && obj(d.settings.times);
   if (!ok) throw new Error('Cópia de segurança inválida');
   const settings = { ...base.settings, ...d.settings };

@@ -83,6 +83,7 @@ const KIND = {
   descanso: ['💤', 'Estudo em dia', 'Hoje não há missão. Descansa.'],
   folga: ['🎄', 'Hoje é folga', 'Aproveita as férias.'],
   vespera: ['📘', 'Amanhã há teste', 'Só uma revisão leve, e dormir cedo.'],
+  tarefa: ['📝', 'Tarefa dos pais', 'Os pais deixaram uma tarefa para hoje.'],
   teste: ['🍀', 'Hoje há teste', 'Lê com calma. Preparaste-te para isto. Boa sorte!'],
 };
 const DAY = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -105,6 +106,7 @@ function home() {
       h('p', {}, allDone ? 'Agora é tempo livre.' : text), week),
     h('div', { className: 'body' },
       plan.items.map(i => i.type === 'ingles' ? missionCard(i) : paperCard(i)),
+      plan.items.length === 0 && ['viagem', 'casa', 'opcional'].includes(plan.kind) && h('p', { className: 'note' }, 'Hoje não há tarefa. Pede aos pais para te darem uma.'),
       (plan.kind === 'opcional' || state.games[d]) && btn(state.games[d] ? 'Afinal hoje não há jogo' : 'Hoje há jogo', () => {
         if (state.games[d]) delete state.games[d]; else state.games[d] = true;
         save(); render();
@@ -125,9 +127,12 @@ function missionCard(i) {
 }
 function paperCard(i) {
   return h('section', { className: 'card' + (i.done ? ' done' : '') },
-    h('p', { className: 'meta' }, `${i.done ? '✅ ' : ''}${i.title} · ${i.minutes} min · em papel`), h('h2', {}, i.text),
+    h('p', { className: 'meta' }, `${i.done ? '✅ ' : ''}${i.type === 'tarefa' ? 'Tarefa dos pais · ' : ''}${i.title} · ${i.minutes} min · em papel`), h('h2', {}, i.text),
     i.solution && h('details', {}, h('summary', {}, 'Ver solução'), h('p', {}, i.solution)),
-    !i.done && btn('Feito', () => { L.completePaper(state, today(), i); save(); render(); }),
+    !i.done && btn('Feito', () => {
+      if (i.type === 'tarefa') L.completeTask(state, today(), i, content); else L.completePaper(state, today(), i);
+      save(); render();
+    }),
     !i.done && i.canSwap && btn('Trocar de matéria', () => { L.swapPaper(state); save(); render(); }, 'link'));
 }
 
@@ -284,7 +289,7 @@ function progress() {
       skills.length > 0 && h('section', { className: 'card' }, h('h2', {}, 'Inglês, certas à primeira'), skills.map(([k, v]) =>
         h('div', { className: 'skill' }, h('span', {}, `${k}: ${v.ok} de ${v.total}`), h('progress', { max: v.total, value: v.ok, 'aria-label': k })))),
       recent.length > 0 && h('section', { className: 'card' }, h('h2', {}, 'Últimas tarefas'), recent.map(e =>
-        h('div', { className: 'item' }, h('span', {}, e.kind === 'papel' ? e.title : `Inglês: ${e.title}`), h('span', { className: 'meta' }, shortDate(e.date))))),
+        h('div', { className: 'item' }, h('span', {}, e.missionId ? `Inglês: ${e.title}` : e.title), h('span', { className: 'meta' }, shortDate(e.date))))),
       btn('Enviar aos pais', shareSummary)),
   ];
 }
@@ -321,8 +326,15 @@ function parents() {
   const subjectNames = Object.fromEntries(order.map(k => [k, subjects[k].name]));
   const active = order.filter(k => s.subjects.includes(k));
   const testSubject = pick(subjectNames, 'ing', () => {}), testDate = h('input', { type: 'date', min: today() });
-  const taskSubject = pick(Object.fromEntries(active.map(k => [k, subjects[k].name])), active[0], () => { task.value = state.custom[taskSubject.value] || ''; });
-  const task = h('input', { type: 'text', value: state.custom[active[0]] || '', placeholder: 'Ex.: ler a página 40' });
+  // Tarefa dada pelos pais: o site sugere, os pais podem mudar o texto.
+  let offset = 0, suggestion;
+  const suggest = () => { suggestion = L.suggestTask(state, taskSubject.value, content, offset); task.value = suggestion.text; };
+  const taskNames = subjectNames;
+  const taskSubject = pick(taskNames, active[0] || 'ing', () => { offset = 0; suggest(); });
+  const task = h('textarea', { rows: 3, 'aria-label': 'Tarefa' }), taskDate = h('input', { type: 'date', min: today(), value: today() });
+  suggest();
+  const given = state.assigned.filter(t => t.date >= today()).sort((a, b) => a.date.localeCompare(b.date));
+  const doneTask = id => state.log.some(e => e.taskId === id);
   const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async e => {
     const f = e.target.files[0];
     if (!f) return;
@@ -335,6 +347,24 @@ function parents() {
   return [
     h('header', { className: 'top' }, h('h1', {}, 'Para os pais'), h('p', {}, 'Tudo fica guardado só neste telemóvel.')),
     h('div', { className: 'body' },
+      h('section', { className: 'card' }, h('h2', {}, 'Dar uma tarefa'),
+        h('p', { className: 'meta' }, 'Aparece no ecrã Hoje do dia escolhido. O site sugere uma tarefa; podem escrever outra.'),
+        h('div', { className: 'row' }, h('label', {}, 'Dia', taskDate), h('label', {}, 'Matéria', taskSubject)),
+        h('label', {}, 'Tarefa', task),
+        btn('Outra sugestão', () => { offset++; suggest(); }, 'link'),
+        btn('Dar tarefa', () => {
+          const text = task.value.trim();
+          if (!text) return toast('Escreve a tarefa.');
+          if (!taskDate.value || taskDate.value < today()) return toast('Escolhe um dia a partir de hoje.');
+          L.addTask(state, { date: taskDate.value, subject: taskSubject.value, text, solution: text === suggestion.text ? suggestion.solution : '' });
+          save(); render();
+          toast(taskDate.value === today() ? 'Já está no ecrã Hoje.' : `Aparece no dia ${shortDate(taskDate.value)}.`);
+        }),
+        given.length > 0 && h('h2', {}, 'Tarefas marcadas'),
+        given.map(t => h('div', { className: 'test' },
+          h('strong', {}, `${doneTask(t.id) ? '✅ ' : ''}${t.date === today() ? 'Hoje' : shortDate(t.date)} · ${taskNames[t.subject] || 'Tarefa'}`),
+          h('p', {}, t.text),
+          btn('Apagar tarefa', () => { L.removeTask(state, t.id); save(); render(); }, 'link')))),
       h('section', { className: 'card' }, h('h2', {}, 'Experimentar agora'),
         h('p', { className: 'meta' }, 'Funciona em qualquer dia e não conta para o progresso.'),
         btn('Experimentar missão de ouvir', () => tryMission('viagem')),
@@ -342,7 +372,7 @@ function parents() {
         h('label', {}, 'Lembrete para hoje às', trialTime),
         calButtons('estudo-hoje.ics', () => L.onceIcs(today(), trialTime.value || '18:30'))),
       h('section', { className: 'card' }, h('h2', {}, 'Matérias para estudar'),
-        h('p', { className: 'meta' }, 'As missões de Inglês estão sempre ligadas. Cada matéria que ligarem entra na rotação, uma por dia de estudo em casa, com mais 10 minutos em papel.'),
+        h('p', { className: 'meta' }, 'As missões de Inglês estão sempre ligadas. Cada matéria ligada entra na rotação automática dos dias em casa (mais 10 minutos em papel). Para um dia concreto, usem "Dar uma tarefa".'),
         order.map(k => h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: s.subjects.includes(k), onchange: e => {
           s.subjects = order.filter(x => x === k ? e.target.checked : s.subjects.includes(x));
           const y = window.scrollY; save(); render(); window.scrollTo(0, y);
@@ -364,13 +394,6 @@ function parents() {
           h('label', {}, 'Dia opcional', h('input', { type: 'time', value: s.times.opcional, onchange: set(v => { if (v) s.times.opcional = v; }) }))),
         calButtons('estudo.ics', () => L.weeklyIcs(s, today())),
         h('p', { className: 'meta' }, 'Se mudarem o dia ou a hora, apaguem primeiro os eventos antigos no calendário.')),
-      active.length > 0 && h('section', { className: 'card' }, h('h2', {}, 'Próxima tarefa em papel'),
-        h('label', {}, 'Matéria', taskSubject), h('label', {}, 'Tarefa', task),
-        btn('Guardar tarefa', () => {
-          const v = task.value.trim();
-          if (v) state.custom[taskSubject.value] = v; else delete state.custom[taskSubject.value];
-          save(); toast(v ? 'Aparece na próxima vez que for essa matéria.' : 'Volta a tarefa normal.');
-        })),
       h('section', { className: 'card' }, h('h2', {}, 'A semana'),
         h('label', {}, 'Nome a mostrar', h('input', { type: 'text', value: s.name, maxLength: 20, onchange: set(v => { s.name = v.trim(); }) })),
         [1, 2, 3, 4, 5, 6, 0].map(i => h('label', {}, full[i], pick(kinds, s.days[i], set(v => { s.days[i] = v; }))))),
