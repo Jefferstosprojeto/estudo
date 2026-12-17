@@ -1,6 +1,7 @@
 import * as L from './logic.js';
 import { missions, topics } from './data/ingles.js';
 import { subjects, order } from './data/tarefas.js';
+import { audio } from './data/audio.js';
 
 const content = { missions, subjects, order };
 const KEY = 'treino-v1';
@@ -52,7 +53,25 @@ const englishVoice = () => {
   const gb = en.filter(v => v.lang.replace('_', '-') === 'en-GB');
   return gb.find(v => v.localService) || gb[0] || en.find(v => v.localService) || en[0] || null;
 };
+// As frases das missões estão gravadas em ficheiros: tocam mesmo com o iPhone em silêncio,
+// ao contrário da voz do navegador. A voz fica só para frases sem gravação.
+const player = new Audio();
+player.setAttribute('playsinline', '');
+try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* opcional */ }
 function speak(text, rate = 0.85, auto = false, report) {
+  const file = audio[text.replace(/\.\.\./g, '')];
+  if (file) {
+    if (synth && (synth.speaking || synth.pending)) synth.cancel();
+    player.pause();
+    player.src = 'audio/' + file;
+    player.preservesPitch = true;
+    player.defaultPlaybackRate = player.playbackRate = rate < 0.7 ? 0.7 : 1;
+    player.play().then(() => report?.('A tocar o ficheiro de áudio.')).catch(e => {
+      report?.('O áudio não tocou: ' + e.name);
+      if (!auto) toast('Não consegui tocar o som. Sobe o volume e toca outra vez em "Ouvir".');
+    });
+    return;
+  }
   if (!synth) { report?.('Este navegador não tem voz.'); return toast('Este telemóvel não tem voz em inglês disponível.'); }
   // No iPhone, cancelar e falar logo a seguir pode ficar em silêncio: só cancela se estiver a falar.
   if (synth.speaking || synth.pending) synth.cancel();
@@ -76,7 +95,7 @@ function speak(text, rate = 0.85, auto = false, report) {
   spoken = u;
   synth.speak(u);
 }
-const hush = () => { clearTimeout(soundCheck); if (synth && (synth.speaking || synth.pending)) synth.cancel(); };
+const hush = () => { player.pause(); clearTimeout(soundCheck); if (synth && (synth.speaking || synth.pending)) synth.cancel(); };
 
 // ---------- navegação ----------
 const VIEWS = { hoje: ['Hoje', home], progresso: ['Progresso', progress], pais: ['Pais', parents] };

@@ -40,3 +40,13 @@ test('cada pergunta tem assunto com introdução', () => {
     for (const a of q.accept || []) assert.ok(!JSON.stringify(t).toLowerCase().includes(a.toLowerCase()), q.id + ': a introdução dá a resposta');
   }
 });
+
+test('cada frase de ouvir tem ficheiro de som', async () => {
+  const { audio } = await import('../js/data/audio.js');
+  const { existsSync } = await import('node:fs');
+  for (const q of missions.flatMap(m => m.questions).filter(q => q.say)) {
+    const f = audio[q.say.replace(/\.\.\./g, '')];
+    assert.ok(f, 'sem som: ' + q.id);
+    assert.ok(existsSync(new URL('../audio/' + f, import.meta.url)), 'ficheiro em falta: ' + f);
+  }
+});

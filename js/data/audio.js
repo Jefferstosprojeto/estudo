@@ -1,0 +1,28 @@
+// Gerado por tools/gerar-audio.py: frase -> ficheiro em audio/.
+export const audio = {
+ "My uncle is a firefighter.": "777114534d.mp3",
+ "My mother works in a restaurant. She is a chef.": "b373abcc90.mp3",
+ "Emma is a doctor. Her brother is a farmer.": "39d8a4a14a.mp3",
+ "Tom works in a ": "711fdbef4c.mp3",
+ "Anna is a nurse. She works in a hospital. Her sister is a teacher. She works in a school.": "4193504612.mp3",
+ "My grandfather is a police officer. He has got a black hat.": "444417040f.mp3",
+ "She has got long, curly hair. She is wearing glasses.": "23a4bc1611.mp3",
+ "Ben is wearing a blue T-shirt and trainers. His father is wearing a black coat.": "b412b8602d.mp3",
+ "This is my bedroom.": "aee955df66.mp3",
+ "My mother is in the kitchen.": "467c7a003c.mp3",
+ "There is a big garden.": "1135c341c8.mp3",
+ "My father is in the living room. My sister is in the bathroom.": "555758e036.mp3",
+ "There are three bedrooms and two bathrooms.": "bd25a5c77d.mp3",
+ "The cat is under the table.": "5195173e1b.mp3",
+ "The book is on the bed. The ball is in the box.": "9afa4ce0c3.mp3",
+ "In the bedroom, there is a ": "74d957188b.mp3",
+ "My grandmother has got a black cat.": "d958befdcf.mp3",
+ "This is my brother. He is wearing a green T-shirt.": "e072b6c5f4.mp3",
+ "Kate is tall. Her brother is short.": "3888703799.mp3",
+ "My aunt is friendly and funny.": "4fed0ce2af.mp3",
+ "Sam has got blue eyes. His sister has got brown eyes.": "3217b9160f.mp3",
+ "My grandfather is wearing a hat and a scarf.": "7ebc90c9fd.mp3",
+ "She is wearing a black ": "0bcd11ca7f.mp3",
+ "My father is a mechanic. My uncle is a chef. My uncle has got short hair.": "618997db0c.mp3",
+ "Hello Arthur! Can you hear me?": "d8ed6292a9.mp3"
+};
