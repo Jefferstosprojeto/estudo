@@ -44,9 +44,37 @@ test('cada pergunta tem assunto com introdução', () => {
 test('cada frase de ouvir tem ficheiro de som', async () => {
   const { audio } = await import('../js/data/audio.js');
   const { existsSync } = await import('node:fs');
-  for (const q of missions.flatMap(m => m.questions).filter(q => q.say)) {
+  const { practice } = await import('../js/data/pratica.js');
+  for (const q of [...missions.flatMap(m => m.questions), ...Object.values(practice).flat()].filter(q => q.say)) {
     const f = audio[q.say.replace(/\.\.\./g, '')];
-    assert.ok(f, 'sem som: ' + q.id);
-    assert.ok(existsSync(new URL('../audio/' + f, import.meta.url)), 'ficheiro em falta: ' + f);
+    assert.ok(f && f.length === 2, 'sem som: ' + q.id);
+    for (const x of f) assert.ok(existsSync(new URL('../audio/' + x, import.meta.url)), 'ficheiro em falta: ' + x);
+  }
+});
+
+test('banco de prática: perguntas válidas e muitas por unidade', async () => {
+  const { practice, practiceTopics } = await import('../js/data/pratica.js');
+  const ids = new Set(missions.flatMap(m => m.questions).map(q => q.id));
+  for (const u of [1, 2, 3]) {
+    assert.ok(practice[u].length >= 100, 'unidade ' + u);
+    assert.ok(practice[u].filter(q => q.say).length >= 40, 'ouvir na unidade ' + u);
+    for (const q of practice[u]) {
+      assert.ok(!ids.has(q.id), q.id); ids.add(q.id);
+      assert.ok(practiceTopics[q.topic], q.id);
+      assert.ok(q.prompt && q.explain, q.id);
+      if (q.type === 'choice') {
+        assert.ok(q.options.some(o => o.id === q.answer), q.id);
+        assert.equal(new Set(q.options.map(o => o.label)).size, q.options.length, q.id + ' opções repetidas');
+      }
+      if (q.type === 'fill') {
+        assert.ok(q.accept.length && q.hint, q.id);
+        // a ajuda não pode trazer a resposta como palavra
+        for (const a of q.accept) assert.ok(!new RegExp(`(^|[^a-z'])${a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z])`, 'i').test(q.hint), q.id + ': ' + q.hint);
+      }
+      if (q.type === 'order') {
+        assert.deepEqual([...q.words].sort(), q.answer.split(' ').sort(), q.id);
+        assert.ok(!sameAnswer(q.words.join(' '), [q.answer]), q.id + ' já vem ordenada');
+      }
+    }
   }
 });

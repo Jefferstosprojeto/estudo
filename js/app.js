@@ -2,6 +2,7 @@ import * as L from './logic.js';
 import { missions, topics } from './data/ingles.js';
 import { subjects, order } from './data/tarefas.js';
 import { audio } from './data/audio.js';
+import { practice, practiceTopics, unitNames } from './data/pratica.js';
 
 const content = { missions, subjects, order };
 const KEY = 'treino-v1';
@@ -63,9 +64,7 @@ function speak(text, rate = 0.85, auto = false, report) {
   if (file) {
     if (synth && (synth.speaking || synth.pending)) synth.cancel();
     player.pause();
-    player.src = 'audio/' + file;
-    player.preservesPitch = true;
-    player.defaultPlaybackRate = player.playbackRate = rate < 0.7 ? 0.7 : 1;
+    player.src = 'audio/' + file[rate < 0.7 ? 1 : 0]; // devagar tem gravação própria, sem mudar o tom
     player.play().then(() => report?.('A tocar o ficheiro de áudio.')).catch(e => {
       report?.('O áudio não tocou: ' + e.name);
       if (!auto) toast('Não consegui tocar o som. Sobe o volume e toca outra vez em "Ouvir".');
@@ -113,8 +112,8 @@ function render() {
 
 // ---------- hoje ----------
 const KIND = {
-  viagem: ['🎧', 'Dia de treino', 'Uma missão de ouvir, na viagem. Leva os auriculares.'],
-  casa: ['🏠', 'Estudo em casa', 'Um estudo curto. Depois, tempo livre.'],
+  viagem: ['🎧', 'Dia de treino', 'Missão e prática de ouvir, na viagem. Leva os auriculares.'],
+  casa: ['🏠', 'Estudo em casa', 'A missão de hoje e prática até cumprir a meta. Depois, tempo livre.'],
   opcional: ['🏠', 'Dia sem jogo?', 'Então há estudo opcional, igual ao de terça.'],
   jogo: ['⚽', 'Hoje é dia de jogo', 'Não há estudo. Boa sorte e diverte-te!'],
   descanso: ['💤', 'Estudo em dia', 'Hoje não há missão. Descansa.'],
@@ -128,7 +127,7 @@ const DAY = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 function home() {
   const d = today(), plan = L.planFor(d, state, content), [, title, text] = KIND[plan.kind];
   const start = L.weekStart(d), name = state.settings.name;
-  const allDone = plan.items.length > 0 && plan.items.every(i => i.done);
+  const allDone = (plan.items.length > 0 || plan.practice) && plan.items.every(i => i.done) && (!plan.practice || plan.practice.done);
   const test = L.nextTest(state, L.addDays(d, 1));
   const week = h('ol', { className: 'week', 'aria-label': 'Esta semana' }, [0, 1, 2, 3, 4, 5, 6].map(i => {
     const day = L.addDays(start, i), kind = L.dayKind(day, state), done = state.log.some(e => e.date === day);
@@ -143,6 +142,7 @@ function home() {
       h('p', {}, allDone ? 'Agora é tempo livre.' : text), week),
     h('div', { className: 'body' },
       plan.items.map(i => i.type === 'ingles' ? missionCard(i) : paperCard(i)),
+      plan.practice && practiceCard(plan.practice),
       plan.items.length === 0 && ['viagem', 'casa', 'opcional'].includes(plan.kind) && h('p', { className: 'note' }, 'Hoje não há tarefa. Pede aos pais para te darem uma.'),
       (plan.kind === 'opcional' || state.games[d]) && btn(state.games[d] ? 'Afinal hoje não há jogo' : 'Hoje há jogo', () => {
         if (state.games[d]) delete state.games[d]; else state.games[d] = true;
@@ -162,6 +162,18 @@ function missionCard(i) {
     i.mode === 'casa' && m && h('p', { className: 'meta' }, `Para estudar mais: Workbook, páginas ${m.book}.`),
     !i.done && btn(resume ? 'Continuar' : 'Começar', () => startMission(m)));
 }
+function practiceCard(p) {
+  const c = state.current && state.current.practice ? state.current : null;
+  const left = Math.max(0, p.goal - p.minutes);
+  return h('section', { className: 'card' + (p.done ? ' done' : '') },
+    h('p', { className: 'meta' }, `${p.done ? '✅ ' : ''}Inglês · Praticar as unidades${p.listenOnly ? ' · só ouvir' : ''}`),
+    h('h2', {}, p.done ? `Meta cumprida: ${p.minutes} min hoje!` : `Hoje: ${p.minutes} de ${p.goal} min`),
+    h('progress', { max: p.goal, value: Math.min(p.minutes, p.goal), 'aria-label': `${p.minutes} de ${p.goal} minutos` }),
+    h('p', { className: 'meta' }, p.done ? 'Podes continuar, se quiseres.' : `Faltam ${left} min. Cada ronda tem 10 perguntas, uns 5 minutos.`),
+    c ? btn('Continuar ronda', () => question(practiceMission(c)))
+      : [1, 2, 3].map(u => btn(`Unidade ${u}: ${unitNames[u]}`, () => startPractice(u, p.listenOnly), u === 3 ? 'btn' : 'btn alt')),
+    !c && btn('Misturar as três', () => startPractice(0, p.listenOnly), 'btn alt'));
+}
 function paperCard(i) {
   return h('section', { className: 'card' + (i.done ? ' done' : '') },
     h('p', { className: 'meta' }, `${i.done ? '✅ ' : ''}${i.type === 'tarefa' ? 'Tarefa dos pais · ' : ''}${i.title} · ${i.minutes} min · em papel`), h('h2', {}, i.text),
@@ -174,10 +186,18 @@ function paperCard(i) {
 }
 
 // ---------- missão ----------
-const allQuestions = new Map(missions.flatMap(m => m.questions).map(q => [q.id, q]));
+const bank = Object.values(practice).flat();
+const allQuestions = new Map([...missions.flatMap(m => m.questions), ...bank].map(q => [q.id, q]));
+const topicOf = q => (q.unit ? practiceTopics : topics)[q.topic];
+const practiceMission = c => ({ id: 'pratica', practice: true, mode: c.listenOnly ? 'viagem' : 'pratica', unit: c.unit });
+function startPractice(unit, listenOnly) {
+  const pool = (unit ? practice[unit] : bank).filter(q => !listenOnly || q.say);
+  state.current = { missionId: 'pratica', practice: true, unit, listenOnly, ids: L.pickRound(state, pool, today()), seen: [], idx: 0, ok: 0, total: 0, ms: 0 };
+  save(); question(practiceMission(state.current));
+}
 function startMission(m) {
   const c = state.current;
-  if (!c || c.missionId !== m.id || c.ids.some(id => !allQuestions.has(id))) {
+  if (!c || c.practice || c.missionId !== m.id || c.ids.some(id => !allQuestions.has(id))) {
     const own = m.questions.map(q => q.id);
     const review = L.dueIds(state, today()).filter(id => allQuestions.has(id) && !own.includes(id)
       && (m.mode === 'casa' || allQuestions.get(id).say)).slice(0, 2);
@@ -204,23 +224,31 @@ function intro(m, key) {
 function question(m) {
   const c = state.current;
   if (c.idx >= c.ids.length) return finish(m);
-  const q = allQuestions.get(c.ids[c.idx]), topic = topics[q.topic];
+  const q = allQuestions.get(c.ids[c.idx]);
+  if (!q) { c.idx++; return question(m); }
+  const topic = topicOf(q);
+  const t0 = Date.now();
   c.seen ||= [];
   if (m.mode === 'casa' && !c.seen.includes(q.topic)) return intro(m, q.topic);
   tabs.hidden = true; hush();
   const area = h('div', { className: 'stack' }), foot = h('div', { className: 'stack', 'aria-live': 'polite' });
   const help = q.hint && btn('💡 Preciso de ajuda', () => help.replaceWith(h('p', { className: 'note', role: 'status' }, q.hint)), 'link');
+  const rule = m.practice && btn('📘 Ver a explicação', () => rule.replaceWith(h('div', { className: 'note' }, h('p', {}, topic.rule),
+    topic.examples.map(([en, pt]) => h('p', {}, h('strong', { lang: 'en' }, en), ' · ', pt)))), 'link');
   app.replaceChildren(h('div', { className: 'quiz' },
     h('div', { className: 'bar' }, btn('Parar', () => go('hoje'), 'link'),
       h('progress', { max: c.ids.length, value: c.idx, 'aria-label': `Pergunta ${c.idx + 1} de ${c.ids.length}` }),
       h('span', { className: 'meta' }, `${c.idx + 1}/${c.ids.length}`)),
     q.say && h('div', { className: 'sound' }, btn('🔊 Ouvir', () => speak(q.say)), btn('Devagar', () => speak(q.say, 0.55), 'btn alt')),
-    h('div', {}, h('p', { className: 'meta' }, `Assunto: ${topic.name}`), h('h1', {}, q.prompt)), help, area, foot));
+    h('div', {}, h('p', { className: 'meta' }, `Assunto: ${topic.name}`), h('h1', {}, q.prompt)), help, rule, area, foot));
   window.scrollTo(0, 0);
   if (q.say) speak(q.say, 0.85, true);
 
   const answered = ok => {
     if (help) help.remove();
+    if (rule) rule.remove();
+    c.ms = (c.ms || 0) + Math.min(Date.now() - t0, 120000); // pausas longas não contam
+    L.markSeen(state, q.id);
     if (q.type !== 'write') {
       L.recordAnswer(state, q.id, ok, today());
       const s = state.skills[q.skill] ||= { ok: 0, total: 0 };
@@ -303,6 +331,7 @@ function write(q, area, answered) {
 }
 function finish(m) {
   const c = state.current;
+  if (m.practice) return finishPractice(c);
   L.logMission(state, today(), m, c.ok, c.total);
   state.current = null; save(); hush();
   tabs.hidden = true;
@@ -312,6 +341,21 @@ function finish(m) {
     !trial && c.ok < c.total && h('p', { className: 'note' }, 'As outras voltam daqui a uns dias. É assim que ficam na memória.'),
     trial && h('p', { className: 'note' }, 'Foi só uma experiência. Nada ficou registado.'),
     btn(trial ? 'Voltar a Pais' : 'Voltar a hoje', () => go('hoje'))));
+  window.scrollTo(0, 0);
+}
+
+function finishPractice(c) {
+  const minutes = Math.max(1, Math.round((c.ms || 0) / 60000));
+  if (!trial) L.logPractice(state, today(), { unit: c.unit, ok: c.ok, total: c.total, minutes });
+  state.current = null; save(); hush();
+  tabs.hidden = true;
+  const p = L.planFor(today(), state, content).practice, got = L.minutesOn(state, today());
+  app.replaceChildren(h('div', { className: 'quiz' }, h('p', { className: 'big', 'aria-hidden': 'true' }, c.ok >= 8 ? '🏆' : '💪'),
+    h('h1', {}, 'Ronda completa!'),
+    h('p', {}, `${c.ok} de ${c.total} certas à primeira.`),
+    h('p', { className: 'note' }, p && !p.done ? `Hoje já tens ${got} de ${p.goal} min. Mais uma?` : `Hoje já tens ${got} min de estudo. Meta cumprida!`),
+    btn('Mais uma ronda', () => startPractice(c.unit, c.listenOnly)),
+    btn('Voltar a hoje', () => go('hoje'), 'btn alt')));
   window.scrollTo(0, 0);
 }
 
@@ -434,6 +478,7 @@ function parents() {
         calButtons('estudo.ics', () => L.weeklyIcs(s, today())),
         h('p', { className: 'meta' }, 'Se mudarem o dia ou a hora, apaguem primeiro os eventos antigos no calendário.')),
       h('section', { className: 'card' }, h('h2', {}, 'A semana'),
+        h('label', {}, 'Minutos de estudo por dia (segunda a sexta)', pick({ 20: '20 min', 30: '30 min', 40: '40 min', 45: '45 min' }, String(s.goal), set(v => { s.goal = Number(v); }))),
         h('label', {}, 'Nome a mostrar', h('input', { type: 'text', value: s.name, maxLength: 20, onchange: set(v => { s.name = v.trim(); }) })),
         [1, 2, 3, 4, 5, 6, 0].map(i => h('label', {}, full[i], pick(kinds, s.days[i], set(v => { s.days[i] = v; }))))),
       h('section', { className: 'card' }, h('h2', {}, 'Cópia de segurança'),

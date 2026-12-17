@@ -79,3 +79,4 @@ label.check input { width: 24px; height: 24px; flex: none; accent-color: var(--p
 #toast { position: fixed; left: 20px; right: 20px; top: calc(12px + env(safe-area-inset-top)); max-width: 520px; margin: auto; background: var(--ink); color: #fff; border-radius: 12px; padding: 14px 16px; visibility: hidden; opacity: 0; transition: opacity .2s; }
 #toast.on { visibility: visible; opacity: 1; }
 @media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
+.card > progress { width: 100%; }

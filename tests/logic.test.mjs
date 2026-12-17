@@ -239,3 +239,38 @@ test('progresso antigo, sem escolha de matérias, fica só com Inglês', () => {
   const s = L.parseBackup(JSON.stringify(old));
   assert.deepEqual(s.settings.subjects, []); assert.equal(s.rot, 1);
 });
+
+test('meta de minutos por dia', () => {
+  const s = L.newState();
+  assert.equal(plan(TUE, s).practice.goal, 30);
+  assert.equal(plan(MON, s).practice.listenOnly, true);
+  assert.equal(plan(SAT, s).practice, null);
+  L.logMission(s, TUE, content.missions[2], 5, 6);
+  L.logPractice(s, TUE, { unit: 2, ok: 8, total: 10, minutes: 6 });
+  assert.equal(plan(TUE, s).practice.minutes, 16);
+  assert.equal(plan(TUE, s).practice.done, false);
+  L.logPractice(s, TUE, { unit: 2, ok: 9, total: 10, minutes: 15 });
+  assert.equal(plan(TUE, s).practice.done, true);
+  assert.match(L.summary(s, TUE), /Prática da Unidade 2: 9 de 10 à primeira \(15 min\)/);
+});
+
+test('rondas: erros primeiro, depois o que não viu há mais tempo, sem repetir', () => {
+  const s = L.newState();
+  const pool = Array.from({ length: 30 }, (_, i) => ({ id: 'q' + i }));
+  const r1 = L.pickRound(s, pool, TUE);
+  assert.equal(r1.length, 10); assert.equal(new Set(r1).size, 10);
+  r1.forEach(id => L.markSeen(s, id));
+  const r2 = L.pickRound(s, pool, TUE);
+  assert.equal(r2.filter(id => r1.includes(id)).length, 0);
+  r2.forEach(id => L.markSeen(s, id));
+  L.recordAnswer(s, 'q5', false, '2026-12-14');
+  const r3 = L.pickRound(s, pool, TUE);
+  assert.ok(r3.includes('q5'));
+  assert.equal(new Set(r3).size, 10);
+});
+
+test('cópia antiga sem meta nem vistos abre com 30 minutos', () => {
+  const old = L.newState(); delete old.seen; delete old.seenN; delete old.settings.goal;
+  const s = L.parseBackup(JSON.stringify(old));
+  assert.equal(s.settings.goal, 30); assert.deepEqual(s.seen, {});
+});

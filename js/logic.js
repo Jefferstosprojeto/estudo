@@ -20,8 +20,9 @@ export function newState() {
       days: ['opcional', 'viagem', 'casa', 'viagem', 'viagem', 'viagem', 'jogo'],
       subjects: [], // matérias em papel escolhidas pelos pais; as missões de Inglês estão sempre ligadas
       times: { casa: '18:30', opcional: '10:30' },
+      goal: 30, // minutos de estudo por dia de semana
     },
-    games: {}, extra: {}, tests: [], assigned: [], log: [], srs: {}, rot: 0, taskIdx: {}, custom: {}, skills: {}, current: null,
+    games: {}, extra: {}, tests: [], assigned: [], seen: {}, seenN: 0, log: [], srs: {}, rot: 0, taskIdx: {}, custom: {}, skills: {}, current: null,
   };
 }
 
@@ -91,7 +92,32 @@ export function planFor(date, s, content) {
     items = [missionItem(s, date, 'casa', content), paperItem(s, date, content)];
   }
   items.push(...tasksOn(s, date, content));
-  return { date, kind, items: items.filter(Boolean) };
+  const minutes = minutesOn(s, date), goal = s.settings.goal;
+  const practice = ['viagem', 'casa', 'opcional'].includes(kind)
+    ? { goal, minutes, done: minutes >= goal, listenOnly: kind === 'viagem' } : null;
+  return { date, kind, items: items.filter(Boolean), practice };
+}
+
+// ---------- prática das unidades ----------
+export const minutesOn = (s, date) => s.log.filter(e => e.date === date).reduce((n, e) => n + (e.minutes || 0), 0);
+
+const mix = (id, salt) => { let x = 7; for (const c of id + salt) x = (x * 31 + c.charCodeAt(0)) | 0; return x; };
+
+// Uma ronda: primeiro até 3 erros para rever, depois as perguntas vistas há mais tempo (ou nunca vistas), baralhadas.
+export function pickRound(s, pool, date, n = 10) {
+  const ids = new Set(pool.map(q => q.id));
+  const due = dueIds(s, date).filter(id => ids.has(id)).slice(0, 3);
+  const salt = date + (s.seenN || 0);
+  const rest = pool.filter(q => !due.includes(q.id))
+    .sort((a, b) => (s.seen[a.id] ?? -1) - (s.seen[b.id] ?? -1) || mix(a.id, salt) - mix(b.id, salt))
+    .slice(0, n - due.length).map(q => q.id);
+  return [...due, ...rest].sort((a, b) => mix(a, salt) - mix(b, salt));
+}
+
+export function markSeen(s, id) { s.seenN = (s.seenN || 0) + 1; s.seen[id] = s.seenN; }
+
+export function logPractice(s, date, { unit, ok, total, minutes }) {
+  s.log.push({ date, kind: 'pratica', unit, title: unit ? `Prática da Unidade ${unit}` : 'Prática de todas as unidades', ok, total, minutes });
 }
 
 // ---------- tarefas dadas pelos pais ----------
@@ -225,8 +251,9 @@ export function summary(s, today) {
   const recent = s.log.filter(e => e.date > addDays(today, -7) && e.date <= today)
     .sort((a, b) => a.date.localeCompare(b.date));
   const day = d => d.slice(8) + '/' + d.slice(5, 7);
-  const lines = recent.map(e => !e.missionId
-    ? `${day(e.date)} · ${e.title}: ${e.text}`
+  const lines = recent.map(e => e.kind === 'pratica'
+    ? `${day(e.date)} · Inglês, ${e.title}: ${e.ok} de ${e.total} à primeira (${e.minutes} min)`
+    : !e.missionId ? `${day(e.date)} · ${e.title}: ${e.text}`
     : `${day(e.date)} · Inglês, ${e.title}: ${e.ok} de ${e.total} à primeira`);
   const minutes = recent.reduce((n, e) => n + e.minutes, 0);
   return ['Estudo dos últimos 7 dias', ...(lines.length ? lines : ['Ainda sem estudo esta semana.']), `Total: ${minutes} min`].join('\n');
@@ -236,7 +263,7 @@ export function parseBackup(text) {
   const d = JSON.parse(text), base = newState();
   const obj = x => x && typeof x === 'object' && !Array.isArray(x);
   const ok = obj(d) && d.version === 1 && Array.isArray(d.log) && Array.isArray(d.tests) && Number.isInteger(d.rot)
-    && ['games', 'srs', 'taskIdx', 'custom', 'settings'].every(k => obj(d[k])) && ['skills', 'extra'].every(k => d[k] === undefined || obj(d[k])) && (d.assigned === undefined || Array.isArray(d.assigned))
+    && ['games', 'srs', 'taskIdx', 'custom', 'settings'].every(k => obj(d[k])) && ['skills', 'extra', 'seen'].every(k => d[k] === undefined || obj(d[k])) && (d.assigned === undefined || Array.isArray(d.assigned))
     && Array.isArray(d.settings.days) && d.settings.days.length === 7 && obj(d.settings.times);
   if (!ok) throw new Error('Cópia de segurança inválida');
   const settings = { ...base.settings, ...d.settings };
