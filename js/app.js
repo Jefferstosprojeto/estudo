@@ -46,19 +46,37 @@ const shortDate = d => d.slice(8) + '/' + d.slice(5, 7);
 
 // ---------- voz ----------
 const synth = window.speechSynthesis;
-function speak(text, rate = 0.85, auto = false) {
-  if (!synth) return toast('Este telemóvel não tem voz em inglês disponível.');
-  const voices = synth.getVoices();
-  const voice = voices.find(v => v.lang.replace('_', '-') === 'en-GB') || voices.find(v => v.lang.startsWith('en'));
-  if (voices.length && !voice) return toast('Falta uma voz em inglês nas definições do telemóvel.');
-  synth.cancel();
+let spoken = null, soundCheck; // guarda a frase, senão o iPhone pode largá-la a meio
+const englishVoice = () => {
+  const en = synth.getVoices().filter(v => v.lang.replace('_', '-').startsWith('en'));
+  const gb = en.filter(v => v.lang.replace('_', '-') === 'en-GB');
+  return gb.find(v => v.localService) || gb[0] || en.find(v => v.localService) || en[0] || null;
+};
+function speak(text, rate = 0.85, auto = false, report) {
+  if (!synth) { report?.('Este navegador não tem voz.'); return toast('Este telemóvel não tem voz em inglês disponível.'); }
+  // No iPhone, cancelar e falar logo a seguir pode ficar em silêncio: só cancela se estiver a falar.
+  if (synth.speaking || synth.pending) synth.cancel();
+  synth.resume();
   const u = new SpeechSynthesisUtterance(text.replace(/\.\.\./g, ''));
+  const voice = englishVoice();
   u.lang = 'en-GB'; u.rate = rate;
   if (voice) u.voice = voice;
-  u.onerror = e => { if (!auto && !['canceled', 'interrupted'].includes(e.error)) toast('Toca em "Ouvir". Se não houver som, vê o volume e o modo silencioso.'); };
+  let started = false;
+  u.onstart = () => { started = true; report?.(`A falar com a voz ${voice ? voice.name : 'do telemóvel'}.`); };
+  u.onerror = e => {
+    report?.('Erro da voz: ' + e.error);
+    if (!auto && !['canceled', 'interrupted'].includes(e.error)) toast('Sem som? Vê o volume e o modo silencioso (botão do lado do iPhone).');
+  };
+  clearTimeout(soundCheck);
+  soundCheck = setTimeout(() => {
+    if (started || spoken !== u) return;
+    report?.(`A voz não começou. Vozes em inglês: ${synth.getVoices().filter(v => v.lang.startsWith('en')).length}.`);
+    if (!auto) toast('A voz não começou. Tira o modo silencioso (botão do lado do iPhone), sobe o volume e toca outra vez em "Ouvir".');
+  }, 2500);
+  spoken = u;
   synth.speak(u);
 }
-const hush = () => synth && synth.cancel();
+const hush = () => { clearTimeout(soundCheck); if (synth && (synth.speaking || synth.pending)) synth.cancel(); };
 
 // ---------- navegação ----------
 const VIEWS = { hoje: ['Hoje', home], progresso: ['Progresso', progress], pais: ['Pais', parents] };
@@ -343,6 +361,7 @@ function parents() {
   } });
   const soon = new Date(Date.now() + 5 * 60000), clock = x => [x.getHours(), x.getMinutes()].map(n => String(n).padStart(2, '0')).join(':');
   const trialTime = h('input', { type: 'time', value: clock(new Date()) < '18:30' ? '18:30' : clock(soon) });
+  const soundInfo = h('p', { className: 'meta', role: 'status' });
   const tests = state.tests.filter(t => t.date >= today()).sort((a, b) => a.date.localeCompare(b.date));
   return [
     h('header', { className: 'top' }, h('h1', {}, 'Para os pais'), h('p', {}, 'Tudo fica guardado só neste telemóvel.')),
@@ -367,6 +386,7 @@ function parents() {
           btn('Apagar tarefa', () => { L.removeTask(state, t.id); save(); render(); }, 'link')))),
       h('section', { className: 'card' }, h('h2', {}, 'Experimentar agora'),
         h('p', { className: 'meta' }, 'Funciona em qualquer dia e não conta para o progresso.'),
+        btn('🔊 Testar som', () => speak('Hello Arthur! Can you hear me?', 0.85, false, t => { soundInfo.textContent = t; })), soundInfo,
         btn('Experimentar missão de ouvir', () => tryMission('viagem')),
         btn('Experimentar missão de casa', () => tryMission('casa')),
         h('label', {}, 'Lembrete para hoje às', trialTime),
